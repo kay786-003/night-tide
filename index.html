@@ -4,18 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'">
-  <meta name="description" content="坐上夜潮列車，從五個視角看星月掠過海面。讓細雨、輪軌聲與海浪伴你入睡。">
+  <meta name="description" content="坐上夜潮列車，從七處風景、五個視角看海港、櫻花、雪山和極光。讓細雨、輪軌聲與海浪伴你入睡。">
   <meta name="theme-color" content="#071322">
   <meta property="og:title" content="夜潮列車 · Night Tide">
-  <meta property="og:description" content="一趟漫遊月下海面的 3D 列車之旅，自選視角與八種環境聲。">
+  <meta property="og:description" content="從燈塔海峽到極光冰湖，選擇沿途七處風景和八種環境聲。">
   <meta property="og:image" content="https://kay786-003.github.io/night-tide/poster.jpg">
   <link rel="icon" href="./crescent.svg" type="image/svg+xml">
   <link rel="modulepreload" href="./vendor/three.module.js">
   <title>夜潮列車 · Night Tide</title>
-  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
-<canvas id="world" aria-label="海上夜景，可拖曳環顧"></canvas>
+<canvas id="world" aria-label="列車沿途風景，可拖曳環顧"></canvas>
 <div id="lens"></div><div id="cut"></div><div id="shade"></div>
 <section id="ui">
   <div class="shadows"></div>
@@ -36,7 +36,7 @@
   </header>
   <footer>
     <div class="location">
-      <div class="eyebrow"><b id="viewnum">01</b><i></i>05</div>
+      <div class="eyebrow"><b id="viewnum">01</b><i></i>05<span id="sceneLabel"></span></div>
       <div class="place">
         <button id="place" aria-live="polite" data-panel="picture" title="切換視角"></button>
         <button id="prev" data-i="prev" title="上一個視角  ←"></button>
@@ -59,13 +59,18 @@
       <section id="mix" hidden>
         <div id="masterRow" class="slider"></div>
         <div class="choices" id="presets"></div>
-        <div class="switchrow">聲音跟隨視角<button id="follow" class="switch" aria-label="聲音跟隨視角" aria-describedby="perspective"></button></div>
+        <div class="switchrow">聲音跟隨風景與視角<button id="follow" class="switch" aria-label="聲音跟隨風景與視角" aria-describedby="perspective"></button></div>
         <p class="note" id="perspective"></p>
         <div class="sub"><span>各聲道音量</span><button id="clear">全部歸零</button></div>
         <div id="channels"></div>
         <p class="note" id="soundNote"></p>
       </section>
       <section id="picture" hidden>
+        <h3>沿途風景<button id="autoRoute" class="switch" aria-label="沿途自動換景" aria-describedby="routeNote">自動換景</button></h3>
+        <div class="choices" id="sceneChoices" role="group" aria-label="沿途風景"></div>
+        <p class="note" id="routeSummary"></p>
+        <p class="note" id="routeNote"></p>
+        <hr>
         <h3>視角 <button id="auto" class="switch">自動運鏡</button></h3>
         <div id="viewChoices" class="choices"></div>
         <div id="rotationSettings">
@@ -86,11 +91,11 @@
         </div>
         <div class="sub">行車速度</div>
         <div id="speedChoices" class="choices"></div>
-        <p class="note">車速會影響迎風聲、雨點和輪軌節奏。</p>
+        <p class="note">車速會影響迎風聲、雨雪和輪軌節奏。</p>
         <hr>
         <div id="visualSliders"></div>
-        <div class="switchrow">雨絲與雨聲同步<button id="linkRain" class="switch" aria-label="雨絲與雨聲同步" title="開啟後，雨絲會先跟隨細雨聲道的設定"></button></div>
-        <div class="switchrow">天氣變化<button id="weather" class="switch" aria-label="天氣變化" title="風雨會在數分鐘內自然增減"></button></div>
+        <div class="switchrow">雨絲與雨聲同步<button id="linkRain" class="switch" aria-label="雨絲與雨聲同步" title="開啟後，雨雪設定會跟隨細雨聲道的音量"></button></div>
+        <div class="switchrow">天氣變化<button id="weather" class="switch" aria-label="天氣變化" title="風勢與雨雪會在數分鐘內自然增減"></button></div>
         <p class="note" id="forecast"></p>
         <div id="deepChoices" class="choices"></div>
         <hr>
@@ -107,6 +112,6 @@
   <output id="error" role="status" hidden></output>
 </section>
 <noscript>請開啟 JavaScript，乘坐夜潮列車。</noscript>
-<script type="module" src="app.js?v=2"></script>
+<script type="module" src="app.js?v=3"></script>
 </body>
 </html>

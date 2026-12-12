@@ -1,9 +1,10 @@
+import {createLandscapes} from './landscapes.js';
+import {tour,routes} from './routes.js';
 import {createRotation} from './rotation.js';
 import * as T from './vendor/three.module.js';
-import {createSea} from './sea.js';
-import {createRail} from './train.js';
-import {createCoast} from './coast.js';
-import {createCabin} from './cabin.js';
+import {createSea} from './sea.js?v=3';
+import {createRail} from './train.js?v=3';
+import {createCabin} from './cabin.js?v=3';
 import {useMobileBudget} from './clouds.js';
 
 export const views=['月下長橋','臨海車窗','追風夜行','潮間仰望','遠島星河'];
@@ -27,8 +28,8 @@ export function journey(canvas,options,notify,onError) {
   scene.add(railGroup);
   scene.fog=new T.FogExp2('#284361',.005);
   const camera=new T.PerspectiveCamera(37,1.778,10,1600);
-  const sea=createSea(scene,camera,renderer,options);
-  const train=createRail(railGroup), coast=createCoast(scene);
+  const sea=createSea(scene,camera,renderer,options,mobile);
+  const train=createRail(railGroup), land=createLandscapes(scene,mobile);
   let cabin=mobile ? null : createCabin(scene);
   const rain=makeRain(scene,renderer);
   camera.layers.enable(1);
@@ -39,6 +40,14 @@ export function journey(canvas,options,notify,onError) {
   let frame=0,lost=false,failed=false,recoveryTimer;
   const curtain=document.getElementById('cut');
   const rotation=createRotation(options,views.length);
+  const tourPlan=tour(options.currentRoute??options.route??0);
+  let route=tourPlan.current;
+  function chooseRoute(id){
+    if(!Number.isInteger(id)||!routes[id])return;
+    tourPlan.choose(id);route=id;
+    rotation.restart(index);
+    automatic=false;
+  }
   const countdown=document.getElementById('untilNext');
   let automatic=false,displayed=-1;
   const look=new T.Vector3(),up=new T.Vector3(0,1,0);
@@ -168,11 +177,17 @@ export function journey(canvas,options,notify,onError) {
     if(index===1 && !cabin)cabin=createCabin(scene);
     if(cabin)cabin.visible=index===1;
     if(cabin?.visible)cabin.userData.update?.(time,speed,.46*intensity+.54*wind);
-    coast.update(time,dist);
-    train.update(time,dist,intensity,speed);
+    if(cabin?.visible && !cabin.userData.separateFocus){
+      cabin.traverse(o=>o.layers.set(2));
+      cabin.userData.separateFocus=true;
+    }
+    if(options.film)route=options.route??0;
+    land.update(route,time,dist,speed,wind,index,intensity,camera,dt);
+    const wet=(route===1||route===4)?0:route===5?intensity*.28:intensity;
+    train.update(time,dist,wet,speed,route);
     renderer.info.reset();
-    rain.update(dt,speed,intensity,wind,index===1);
-    sea.draw(time,dist,intensity,options.deep?1:0,dt);
+    rain.update(dt,speed,wet,wind,index===1);
+    sea.draw(time,dist,wet,options.deep?1:0,dt,index===1,route);
   }
   function tick(now){
     if(now<next-1)return;
@@ -214,8 +229,9 @@ export function journey(canvas,options,notify,onError) {
       changing+=dt;
       if(changing>=1.55 && changeTo!==-1){
         index=changeTo; changeTo=-1;
+        if(automatic)route=tourPlan.advance(options);
         desiredX=desiredY=panX=panY=0;
-        notify(index);
+        notify(index,route);
       }
       curtain.style.opacity=String(.5-.5*Math.cos(2*Math.PI*Math.min(1,changing/3.1)));
       if(changing>3.1){changing=0;curtain.style.opacity=0;}
@@ -273,6 +289,7 @@ export function journey(canvas,options,notify,onError) {
   document.addEventListener('visibilitychange',sync);
   sync();
   return {
+    chooseRoute,
     switchTo,
     get view(){return index;},
     suspend(value){
@@ -399,18 +416,24 @@ function makeRain(scene,renderer){
           vec2 dx=vec2(1./2048.,0.),dy=vec2(0.,1./1024.);
           vec2 grad=vec2(texture2D(sheet,st-dx).r-texture2D(sheet,st+dx).r,
                          texture2D(sheet,st-dy).r-texture2D(sheet,st+dy).r);
-          vec3 n=normalize(vec3(grad,.32));
+          vec3 n=normalize(vec3(grad,.23));
           vec2 uv=gl_FragCoord.xy/screen;
           // Refract the actual passing shore and the moving moon. The dark
           // upper lip and the pale underside read even against clear sky.
-          vec2 bend=n.xy*vec2(screen.y/screen.x,1.)*(.016+.056*h);
+          vec2 bend=n.xy*vec2(screen.y/screen.x,1.)*(.023+.079*h);
           vec3 through=texture2D(backdrop,uv-bend).rgb;
+          vec3 sky=texture2D(backdrop,uv+bend*vec2(.42,-1.35)+vec2(0.,.06)).rgb;
+          float warm=exp(-dot((st-vec2(.726,.87))*vec2(4.8,1.8),(st-vec2(.726,.87))*vec2(4.8,1.8)));
+          vec3 source=mix(vec3(.58,.81,1.),vec3(1.,.69,.36),warm);
+          vec3 hlight=normalize(vec3((.715-st.x)*1.76,.92-st.y,.41));
           float rim=1.-n.z;
           float glint=pow(max(0.,dot(n,vec3(-.28,.71,.645))),19.);
           float pool=pow(max(0.,dot(n,vec3(.18,-.76,.624))),6.);
           vec3 c=through*(.72-.48*rim-.20*n.y);
-          c+=vec3(.49,.72,.96)*(.155*rim+.65*glint+.47*pool+.087*abs(n.x)+.024);
-          float a=smoothstep(.005,.10,h)*(.15+.82*sqrt(amount))*smoothstep(0.,.07,amount);
+          c+=source*(.117*rim+.85*glint+.49*pool+.054*abs(n.x)+.012);
+          c+=sky*(.39+.28*rim)*(.5-.5*n.y);
+          c+=vec3(1.,.73,.39)*pow(max(0.,dot(n,hlight)),31.)*(.28+.86*warm);
+          float a=smoothstep(.005,.10,h)*(.37+.63*sqrt(amount))*smoothstep(0.,.07,amount);
           gl_FragColor=vec4(c,a);
         }`
     }));
@@ -432,7 +455,7 @@ function makeRain(scene,renderer){
     let beads=[],tails=[],births=0,clock=0;
     const grid=new Int16Array(128*68);
     function addDrop(initial){
-      const r=random()<.023?3.6+random()*1.65:.74+2.42*random()**2;
+      const r=random()<.048?3.52+random()*1.67:.75+2.43*random()**2;
       const life=5+random()*8;
       beads.push({
         x:(random()-.5)*1810,y:(random()-.5)*870,r,life,
@@ -444,7 +467,7 @@ function makeRain(scene,renderer){
     // pin again on the glass, then leave a thinning, gently meandering track.
     function flow(dt,amount,wind){
       clock+=dt;
-      births+=dt*(14+94*amount);
+      births+=dt*(18+126*amount);
       while(births>=1){births--;if(beads.length<1450)addDrop(false);}
       grid.fill(-1);
       for(let i=0;i<beads.length;i++){
@@ -502,7 +525,7 @@ function makeRain(scene,renderer){
     function update(dt,amount,wind){
       pane.visible=true;
       if(fresh){
-        for(let i=0;i<140+760*amount;i++)addDrop(true);
+        for(let i=0;i<200+920*amount;i++)addDrop(true);
         for(let i=0;i<36;i++)flow(1/30,amount,wind);
         fresh=false;
       }

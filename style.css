@@ -202,3 +202,31 @@ input[type=range]::-moz-range-thumb{border:none;background:#eed4ab;width:.75rem;
   #rotationSettings .switchrow{min-height:3.6rem}
   .holdRange input[type=number]{height:2.95rem;font-size:max(16px,1rem)}
 }
+
+#sceneLabel{letter-spacing:.065em;font:500 .84rem/1.1 "Microsoft JhengHei",sans-serif;color:#f2e7d2;white-space:nowrap}
+#sceneChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.46rem;margin:.82rem 0 .65rem}
+#sceneChoices button{height:3.15rem;position:relative;isolation:isolate;overflow:hidden;justify-content:flex-start;padding:0 .74rem;
+ color:#f6f6f4;font:500 .93rem/1.2 var(--serif);letter-spacing:.09em;text-shadow:0 1px 5px #000;background:#1b2f44;transition:all .22s ease}
+#sceneChoices button:first-child{grid-column:span 2}
+#sceneChoices button::before,#sceneChoices button::after{content:"";position:absolute;inset:0;z-index:-1}
+#sceneChoices button::before{background:var(--frame) center 51% / cover;transition:transform .6s ease}
+#sceneChoices button::after{background:linear-gradient(90deg,#070c17ec 0%,#07101c99 44%,#0b12202b 100%)}
+#sceneChoices button:hover::before{transform:scale(1.05)}
+#sceneChoices button.picked{border-color:#edce9e;color:#ffdcac;box-shadow:0 0 0 1px #edce9e42}
+#routeNote{margin-top:.18rem}
+#routeSummary{color:#e9dfcf}
+@media(pointer:coarse){
+  #auto,#autoRoute{min-height:2.9rem}
+  .switchrow .switch{min-height:2.9rem;min-width:3.25rem;justify-content:flex-end}
+  #sceneChoices button{min-height:3.3rem}
+  #sceneChoices{margin-top:.36rem}
+  #viewChoices{margin-top:.36rem}
+}
+@media(max-width:420px){#sceneChoices button{height:3rem}#sceneLabel{font-size:.73rem}}
+#sceneChoices button:nth-child(1){--frame:url("scenes/0.jpg")}
+#sceneChoices button:nth-child(2){--frame:url("scenes/1.jpg")}
+#sceneChoices button:nth-child(3){--frame:url("scenes/2.jpg")}
+#sceneChoices button:nth-child(4){--frame:url("scenes/3.jpg")}
+#sceneChoices button:nth-child(5){--frame:url("scenes/4.jpg")}
+#sceneChoices button:nth-child(6){--frame:url("scenes/5.jpg")}
+#sceneChoices button:nth-child(7){--frame:url("scenes/6.jpg")}

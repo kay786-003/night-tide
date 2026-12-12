@@ -6,17 +6,26 @@
 
 從一扇亮著閱讀燈的車窗出發，聽雨水落在玻璃、車頂和海面上的不同聲音。風景會一直流動。網頁開啟時保持安靜，按「開啟聲音」後才開始播放。
 
+## 沿途風景
+
+[燈塔海峽](https://kay786-003.github.io/night-tide/?scene=1&view=1)　·　[雪山湯宿](https://kay786-003.github.io/night-tide/?scene=2&view=1)　·　[櫻花河岸](https://kay786-003.github.io/night-tide/?scene=3&view=2)　·　[港灣夜城](https://kay786-003.github.io/night-tide/?scene=4&view=3)　·　[極光冰湖](https://kay786-003.github.io/night-tide/?scene=5&view=5)　·　[晚霞風車](https://kay786-003.github.io/night-tide/?scene=6&view=1)　·　[竹影流螢](https://kay786-003.github.io/night-tide/?scene=7&view=2)
+
+按 V 選一張風景圖，再從五個視角選擇座位或車外機位。開啟「自動運鏡」和「自動換景」後，列車每兩次換鏡便會前往另一處風景。只想留在一個地點，可關閉「自動換景」。
+
+雪山保留少量飄雪，極光湖維持晴朗。開啟「聲音跟隨視角」時，雪地和林間的浪聲會變輕。各聲道的滑桿仍保留自己的音量。
+
 ## 乘車指南
 
 | 操作 | 效果 |
 | --- | --- |
 | 拖曳畫面 | 環顧四周，放開後慢慢回正 |
 | 方向鍵左右或數字 1 至 5 | 依次切換或指定視角 |
+| 方向鍵上下 | 切換沿途風景 |
 | 空白鍵 | 開啟或暫停音效 |
 | S ／ M | 混合八路聲音或靜音 |
 | V | 調整速度、雨絲、天氣、運鏡、亮度及省電模式 |
 | H ／ F | 隱藏介面或切換全螢幕，部分手機不支援全螢幕 |
-| 右上方連結按鈕 | 複製目前視角的網址 |
+| 右上方連結按鈕 | 複製目前風景和視角的網址 |
 
 輕觸螢幕或移動滑鼠可叫回控制列。
 
@@ -50,7 +59,7 @@
 python -m http.server 8080 --bind 127.0.0.1
 ```
 
-在 GitHub Pages 部署時，保留 `index.html` 和 `vendor` 目錄的位置。至 [Settings → Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) 選擇 Deploy from a branch，使用 `main` 的 `/(root)`。如部署到其他網址，請更新本頁的連結與 `index.html` 中的 `og:image`。
+在 GitHub Pages 部署時，保留 `index.html`、`scenes` 和 `vendor` 目錄的位置。至 [Settings → Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) 選擇 Deploy from a branch，使用 `main` 的 `/(root)`。如部署到其他網址，請更新本頁的連結與 `index.html` 中的 `og:image`。
 
 ## 素材與致謝
 

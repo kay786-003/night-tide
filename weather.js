@@ -1,3 +1,4 @@
+import {ambience} from './routes.js';
 // Alternating weather fronts, slow local squalls and an earlier wind front.
 // Times are in real seconds, independent of train speed and frame rate.
 const smooth=u=>u*u*(3-2*u);
@@ -20,6 +21,17 @@ export function weatherAt(t){
   return {rain,wind};
 }
 
+// Match the renderer: mountain snow retains a light flurry, the lake
+// stays clear, and only a fine shower reaches the sunset coast.
+export function forecastText(route,amount,wind,changing){
+  const breeze=changing?'風勢 '+Math.round(100*wind)+'%':'風勢固定';
+  if(route===4)return '冰湖無降雨。'+breeze+'，雨量設定會保留到下一站。';
+  const snow=route===1;
+  const value=snow?32+.68*amount:route===5?.28*amount:amount;
+  const sky=(snow?'飄雪':route===5?'微雨':'雨絲')+' '+Math.round(value)+'%';
+  return sky+'　'+breeze+(snow?'　·　山間持續飄雪':changing?'　·　低雲隨風移動':'　·　雨量固定');
+}
+
 // Keep slider positions as the user's base mix. Only the effective values
 // change over time. Never unmute a zero channel or accelerate the weather.
 export function createWeather(cfg,apply,describe){
@@ -36,6 +48,8 @@ export function createWeather(cfg,apply,describe){
     const layers=cfg.layers.slice();
     layers[0]*=rain;
     layers[3]*=wind;
+    const bed=ambience[scene.currentRoute??cfg.route];
+    if(cfg.follow&&bed)for(let i=0;i<4;i++)layers[i]*=bed[i];
     apply(layers);
     describe(rain,wind);
   }

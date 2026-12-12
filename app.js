@@ -1,6 +1,7 @@
+import {routes} from './routes.js';
 import {rotationSettings,bindRotation} from './rotation.js';
-import {createWeather} from './weather.js';
-import {journey,views} from './journey.js?v=2';
+import {createWeather,forecastText} from './weather.js?v=3';
+import {journey,views} from './journey.js?v=3';
 import {icon} from './icons.js';
 import {createAudio} from './audio.js';
 
@@ -12,7 +13,7 @@ const presets={
   '潮汐':[0,77,0,24,0,0,8,12],
   '靜心':[0,0,0,0,14,38,42,0]
 };
-const initial={master:36,follow:true,weather:true,linkRain:true,layers:[...presets['夜行']],view:0,speed:.62,auto:true,
+const initial={route:0,autoRoute:true,master:36,follow:true,weather:true,linkRain:true,layers:[...presets['夜行']],view:0,speed:.62,auto:true,
   rain:0,brightness:88,deep:false,eco:false};
 const storageKey='night-tide:'+location.pathname.replace(/index\.html$/,'');
 let saved;
@@ -24,7 +25,7 @@ for(let [k,v] of Object.entries(cfg)){
     if(Array.isArray(x)&&x.length===8&&x.every(i=>Number.isInteger(i)&&i>=0&&i<=100))cfg[k]=x;
   }else if(typeof v==='boolean'){
     if(typeof x==='boolean')cfg[k]=x;
-  }else if(Number.isInteger(x)&&x>=0&&x<=({view:views.length-1}[k]??100))cfg[k]=x;
+  }else if(Number.isInteger(x)&&x>=0&&x<=({route:routes.length-1,view:views.length-1}[k]??100))cfg[k]=x;
 }
 // Retain any pre-existing split between rain audio and visual rain.
 if(saved && saved.linkRain===undefined && cfg.rain!==cfg.layers[0])cfg.linkRain=false;
@@ -53,7 +54,7 @@ window.addEventListener('pagehide',e=>{
 const weather=createWeather(cfg,layers=>{
   audio.mix(cfg.master,layers,muted);
 },(rain,wind)=>{
-  const message=cfg.weather?'雨絲 '+Math.round(cfg.rain*rain)+'%　風勢 '+Math.round(100*wind)+'%　·　低雲隨風移動':'固定風雨強度，車速仍會影響風聲、雨點和輪軌。';
+  const message=forecastText(placeId,cfg.rain*rain,wind,cfg.weather);
   if($('forecast').textContent!==message)$('forecast').textContent=message;
 });
 function mix(){
@@ -95,6 +96,7 @@ for(let el of all('[data-panel]'))el.onclick=()=>toggle(el.dataset.panel);
 $('dismiss').onclick=()=>toggle();
 $('world').addEventListener('pointerdown',()=>{if(opened)toggle()});
 const shortcuts=[
+ ['切換風景','↑  ↓'],
  ['開啟或暫停聲音','空白鍵'],['上一個、下一個視角','←  →'],['直接選擇視角','1 – 5'],['旅程畫面','V'],
  ['聲音混合','S'],['靜音','M'],['隱藏介面','H'],['收起面板','Esc']
 ];
@@ -189,8 +191,8 @@ function selectView(i){
   save();
 }
 const perspectives=[
-  '橋上聽雨，海浪與遠處的輪軌聲交疊。',
-  '車窗隔去部分風浪，保留雨點和低沉的輪軌聲。',
+  '橋上遠望，水聲與遠處的輪軌聲交疊。',
+  '車窗隔去部分風浪，保留低沉的輪軌聲。',
   '鏡頭靠近車頭，迎面風聲和輪軌聲更清晰。',
   '靠近海面，浪聲較突出，列車在上方駛過。',
   '拉遠鏡頭，海風更開闊，輪軌聲退至遠方。'
@@ -199,10 +201,58 @@ function syncPerspective(){
   const angle=cfg.follow?view:-1;
   audio.setPerspective(angle);
   $('follow').setAttribute('aria-pressed',String(cfg.follow));
-  $('perspective').textContent=cfg.follow?perspectives[view]:'切換視角時維持相同聲場。';
+  $('perspective').textContent=cfg.follow?perspectives[view]:'切換風景或視角時維持相同聲場。';
 }
-$('follow').onclick=()=>{cfg.follow=!cfg.follow;syncPerspective();save();};
-function showView(i){
+$('follow').onclick=()=>{cfg.follow=!cfg.follow;syncPerspective();weather.tick();save();};
+let placeId=cfg.route;
+const hotPlace=Number(new URLSearchParams(location.search).get('scene'))-1;
+if(Number.isInteger(hotPlace)&&routes[hotPlace])placeId=hotPlace;
+function setPlace(id){
+  if(failed){note('目前顯示靜態風景，請在支援 WebGL 2 的瀏覽器中切換風景。');return;}
+  const next=(id+routes.length)%routes.length;
+  if(!trip)return;
+  cfg.route=next;
+  trip.chooseRoute(next);
+  showPlace(next);
+  save();
+}
+function showPlace(id){
+  placeId=id;
+  $('sceneLabel').textContent=routes[id];
+  weather.scene.currentRoute=id;
+  const field=$('visualSliders_rain');
+  const label=id===1?'雪量':id===4?'雨量預設':'雨絲';
+  field.setAttribute('aria-label',label);
+  field.previousElementSibling.lastChild.nodeValue=label;
+  const link=id===1?'雪量與細雨聲道同步':id===4?'沿用細雨聲道設定':'雨絲與雨聲同步';
+  $('linkRain').setAttribute('aria-label',link);
+  $('linkRain').parentElement.firstChild.nodeValue=link;
+  weather.tick();
+  $('routeSummary').textContent=[
+    '海風掠過白塔，月色落在長橋下。',
+    '山間雪落，溫泉旅館的窗燈映在水面。',
+    '河岸亮起燈籠，花瓣越過車窗。',
+    '沿港夜行，樓群和橋燈在海面延伸。',
+    '極光掠過雪峰，湖面映着流動的綠光。',
+    '落日沉入海灣，遠方的風機緩緩轉動。',
+    '竹林臨水，螢火在溪岸和樹影間飄動。'
+  ][id];
+  paintChoices();
+}
+choices('sceneChoices',routes.map((v,i)=>[v,i]),()=>placeId,setPlace);
+const rotatePlace=$('autoRoute');
+function displayTour(){
+  rotatePlace.setAttribute('aria-pressed',String(cfg.autoRoute));
+  $('routeNote').textContent=cfg.autoRoute?(cfg.auto?'每兩次自動運鏡換景，順序由下方設定。':'開啟自動運鏡後，每兩次運鏡換景。'):'固定目前風景，仍可切換視角。';
+}
+rotatePlace.onclick=()=>{
+  cfg.autoRoute=!cfg.autoRoute;
+  if(!cfg.autoRoute&&!failed)cfg.route=placeId;
+  displayTour();save();
+};
+displayTour();
+function showView(i,id){
+  if(id!==undefined&&id!==placeId)showPlace(id);
   view=i;
   syncPerspective();
   $('viewnum').textContent=String(i+1).padStart(2,'0');
@@ -223,6 +273,7 @@ const showRain=slider($('visualSliders'),'雨絲','rain',cfg.rain,v=>{
   if(cfg.linkRain){cfg.layers[0]=v;layerSliders[0](v);mix();}
   else weather.tick();
 });
+showPlace(placeId);
 for(const id of ['weather','linkRain']){
   const b=$(id);
   b.setAttribute('aria-pressed',cfg[id]);
@@ -238,7 +289,10 @@ for(const k of ['auto','eco']){
   b.onclick=()=>{
     cfg[k]=!cfg[k];
     b.setAttribute('aria-pressed',cfg[k]);
-    if(k==='auto')paintRotation();
+    if(k==='auto'){
+      if(!cfg.auto&&!failed){cfg.view=view;cfg.route=placeId;}
+      paintRotation();displayTour();
+    }
     save();refresh();
   };
 }
@@ -262,9 +316,10 @@ $('hide').onclick=hide;
 $('share').onclick=async()=>{
   const url=new URL(location.pathname,location.origin);
   url.searchParams.set('view',view+1);
+  url.searchParams.set('scene',placeId+1);
   try{
     await navigator.clipboard.writeText(url.href);
-    note('已複製「'+views[view]+'」的連結');
+    note('已複製「'+routes[placeId]+' · '+views[view]+'」的連結');
   }catch{window.prompt('複製這個視角的連結',url.href);}
 };
 function fullIcon(){
@@ -306,6 +361,7 @@ window.addEventListener('keydown',e=>{
   else if(k==='s')toggle('mix');
   else if(k==='v')toggle('picture');
   else if(k==='?')toggle('keys');
+  else if(k==='arrowup'||k==='arrowdown')setPlace(placeId+(k==='arrowup'?-1:1));
   else if(k==='arrowleft'||k==='arrowright')selectView(view+(k==='arrowleft'?-1:1));
   else if(/^[1-5]$/.test(k))selectView(+k-1);
   else return;
@@ -316,7 +372,7 @@ function unavailable(error){
   failed=true;
   $('world').hidden=true;$('cut').hidden=true;
   document.body.classList.add('poster');
-  showView(0);refresh();note('3D 畫面暫不可用，改為靜態風景。仍可聆聽環境聲。');
+  showView(0,0);refresh();note('3D 畫面暫不可用，改為靜態風景。仍可聆聽環境聲。');
 }
 showView(view);mix();fullIcon();refresh();interact();
 try{

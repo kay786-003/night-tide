@@ -3,6 +3,29 @@ import * as T from './vendor/three.module.js';
 const tau = Math.PI*2, {cos,sin,exp,pow} = Math;
 const bell = x => exp(-x*x);
 
+// Pigment, paper fibres and glaze are evaluated in object space. Keep the
+// high-frequency work anchored to the surface as the camera moves past it.
+const pigment = `
+  float hash21(vec2 p){
+    vec3 q=fract(vec3(p.xyx)*vec3(.1031,.11369,.13787));
+    q+=dot(q,q.yzx+19.19);
+    return fract((q.x+q.y)*q.z);
+  }
+  float grain(vec2 p){
+    vec2 q=floor(p),d=fract(p); d=d*d*(3.-2.*d);
+    return mix(mix(hash21(q),hash21(q+vec2(1,0)),d.x),
+               mix(hash21(q+vec2(0,1)),hash21(q+1.),d.x),d.y);
+  }
+  float soft(float d){return exp(-d*d);}
+  float band(float x,float r){
+    float aa=max(.000001,.68*fwidth(x));
+    return 1.-smoothstep(r-aa,r+aa,abs(x));
+  }
+  float tooth(vec2 p){
+    return (grain(p)-.5)*(1.-smoothstep(.5,2.,max(fwidth(p.x),fwidth(p.y))));
+  }
+`;
+
 // A seated passenger's view. Coordinates are in metres. Most light is cast
 // by the blue window and a dim reading lamp above the right-hand seat.
 export function createCabin(scene) {
@@ -10,6 +33,31 @@ export function createCabin(scene) {
   g.position.set(4.1,8.33,-1.46);
   const vertices=[],colors=[],index=[],color=new T.Color();
   const pos=new T.Vector3(), place=new T.Matrix4();
+  const t={value:0};
+  function painted(geometry,fragment,x=0,y=0,z=0,angle=0){
+    const mat=new T.ShaderMaterial({
+      side:T.DoubleSide,uniforms:{t},
+      vertexShader:`
+        varying vec3 p,n,eye;
+        void main(){
+          p=position; n=normal;
+          eye=-(modelViewMatrix[3].xyz*mat3(modelViewMatrix));
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        }`,
+      fragmentShader:`
+        varying vec3 p,n,eye; uniform float t;
+        ${pigment}
+        void main(){
+          vec3 c=vec3(0.);
+          ${fragment}
+          gl_FragColor=vec4(pow(clamp(c,0.,1.),vec3(2.2)),1.);
+          #include <colorspace_fragment>
+        }`
+    });
+    const mesh=new T.Mesh(geometry,mat);
+    mesh.position.set(x,y,z);mesh.rotation.y=angle;g.add(mesh);
+    return mesh;
+  }
   // Bake the small surfaces and their gradients into a single static mesh.
   function surface(geo,x,y,z,shade,rx=0,ry=0,rz=0) {
     const base=vertices.length/3;
@@ -60,6 +108,17 @@ export function createCabin(scene) {
     box(0,y-k*.036,.037,2,.003,.05,0x314653);
     box(0,y+k*.061,.087,2.32,.05,.018,0x37242b);
     box(0,y+k*.038,.106,2,.003,.003,0xbf8150);
+    box(0,y-k*.024,.082,2,.0016,.002,(x,h)=>{
+      const f=.35+.41*bell((x-.367)/.125)+.29*bell((x+.26)/.19);
+      return [90+162*f,56+147*f,31+83*f];
+    },0,0,0,34);
+    box(0,y-k*.017,.095,2,.0023,.001,0x2a1822);
+    box(0,y-k*.014,.095,2,.0012,.001,0x875339);
+    for(const x of [-.602,-.03,.602]){
+      disk(x,y,.0947,.0043,0x291c1b);
+      disk(x,y,.0952,.0036,0x956138);
+      box(x,y,.0956,.006,.001,.0004,0x452727,0,0,x*3+.56);
+    }
   }
 
   // Articulated brass sconce with fluted opal glass. The shade, lip and
@@ -75,6 +134,10 @@ export function createCabin(scene) {
     disk(lampX,.476,.099,.034,0x492722);
     disk(lampX,.476,.100,.030,0xad7443);
     disk(lampX,.476,.101,.026,0x402423);
+    for(const s of [-1,1]){
+      disk(lampX+.020*s,.476,.102,.0032,0xbf8c4f);
+      box(lampX+.020*s,.476,.1023,.0048,.0008,.0002,0x653e29,0,0,.4*s);
+    }
     const crook=new T.CatmullRomCurve3([
       new T.Vector3(lampX,.476,.101),new T.Vector3(lampX,.476,.15),
       new T.Vector3(lampX,.469,lampZ-.006),new T.Vector3(lampX,.455,lampZ),
@@ -83,18 +146,38 @@ export function createCabin(scene) {
     const ring=(y,r,h,shade=metal,r2=r)=>tube(lampX,y,lampZ,r,h,shade,r2);
     ring(.424,.012,.006);ring(.414,.014,.014,metal,.019);
     ring(.405,.026,.005);ring(.401,.035,.005);
-    const shell=new T.CylinderGeometry(.034,.064,.071,200,14,true);
-    surface(shell,lampX,.364,lampZ,(x,y,z)=>{
-      const a=Math.atan2(x,z),w=cos(a*32)*.5+.5;
-      const k=bell((y+.008)/.034)*(.63+.19*bell((a+.4)/.91)+.18*w);
-      const cut=1-.18*bell((y-.035)/.004)-.075*bell((y+.035)/.004);
-      return [(165+k*93)*cut,(88+k*125)*cut,(44+k*97)*cut];
-    });
+    const shell=new T.CylinderGeometry(.034,.064,.071,192,14,true);
+    const wall=shell.attributes.position;
+    for(let i=0;i<wall.count;i++){
+      const x=wall.getX(i),z=wall.getZ(i),y=wall.getY(i);
+      const f=1+.043*cos(43*y)+.016*cos(Math.atan2(x,z)*24);
+      wall.setXYZ(i,x*f,y,z*f);
+    }
+    painted(shell,`
+      float a=atan(p.x,p.z),wave=cos(a*24.),v=p.y/.071+.5;
+      float depth=.61+.18*wave+.15*cos(a+.7);
+      float core=soft((v-.34)/.51);
+      float amber=soft((v-.3)/.4)*soft((a+.38)/.86);
+      float fleck=tooth(vec2(a*87.,v*102.));
+      c=vec3(.623,.308,.144)+vec3(.45,.55,.34)*depth*core;
+      c+=vec3(.155,.131,.089)*amber+.054*fleck;
+      c+=vec3(.09,.048,.025)*smoothstep(.61,.97,cos(a*24.+.8));
+      c*=.77+.23*smoothstep(0.,.09,min(v,1.-v));
+      float filigree=band(v-.153-.038*cos(12.*a),.009);
+      c*=1.-.38*filigree-.34*band(v-.07,.011);
+    `,lampX,.364,lampZ);
     ring(.331,.063,.003,0x956032,.065);
     ring(.327,.0655,.005,metal,.066);
     ring(.3245,.065,.0015,0xc4864d);
     ring(.3235,.059,.0016,0xedc685);
     ring(.322,.051,.002,0xf6cf97,.049);
+    ring(.321,.057,.0017,metal,.055);
+    painted(new T.CircleGeometry(.052,76),`
+      float f=length(p.xy)/.052;
+      c=mix(vec3(1.,.927,.69),vec3(.98,.648,.307),f*f);
+      c*=1.-.16*band(f-.882,.018);
+      c+=.019*tooth(p.xy*1625.);
+    `,lampX,.3199,lampZ).rotation.x=Math.PI/2;
     // Soft forward scatter through the glass and haze around the bulb.
     const glow=new T.Mesh(new T.PlaneGeometry(.55,.55),new T.ShaderMaterial({
       transparent:true,blending:T.AdditiveBlending,depthWrite:false,
@@ -115,21 +198,108 @@ export function createCabin(scene) {
   box(0,-.442,.356,2.14,.006,.008,brass);
   box(0,-.447,.362,2.14,.004,.005,0x63483b);
   const cx=.414,cz=.191;
-  function wood(x,v) {
-    const z=.206-v;
-    const light=bell((x-lampX)/.304)*bell((z-lampZ)/.286);
-    const gloss=bell((x-.37)/.099)*bell((z-.177)/.21);
-    const cast=bell(((x-.397)/.072)**2)*bell(((z-.219)/.084)**2);
-    const moon=bell((x+.19)/.46)*bell((z-.082)/.13);
-    const grain=sin(z*815+1.1*sin(x*12+z*81)+cos(x*2.8-z*25)*2.7)*4+
-        cos(z*381+sin(x*8.9)*1.78+cos(x*4.26+z*32))*4+sin(z*130+x*2)*3;
-    const cupShadow=bell((x-cx+.024)/.12)*bell((z-cz-.009)/.088);
-    const bookShadow=bell(((x+.402)/.16)**3)*bell(((z-.20)/.10)**3);
-    const f=(1-.52*cast)*(1-.77*cupShadow)*(1-.75*bookShadow)*(.56+.44*bell(x/.68))*(1-.46*bell((z-.087)/.044));
-    return [12+(51+grain+113*light+40*gloss+6*moon)*f,9+(29+grain*.61+68*light+31*gloss+29*moon)*f,
-      15+(22+grain*.42+24*light+17*gloss+59*moon)*f];
+  // The book, cup and ticket each make two shadows: a fine contact edge and
+  // a broad penumbra. Reflection from the window skims the walnut varnish.
+  const ticketX=.155,ticketZ=.254,ticketYaw=.165;
+  painted(new T.PlaneGeometry(2.14,.309),`
+    vec2 q=vec2(p.x,.206-p.y);
+    float x=q.x,z=q.y;
+    float warp=.005*grain(q*vec2(8.,34.))+.002*grain(q*vec2(15.,51.))+.003*sin(5.*x+53.*z);
+    float v=z+warp;
+    float pores=tooth(vec2(x*77.,v*1280.));
+    float ribbon=grain(vec2(x*4.,v*218.))-.5;
+    float rings=tooth(vec2(x*16.,v*635.));
+    float burl=grain(q*vec2(7.,69.))-.5;
+    float fibers=tooth(vec2(x*165.+v*17.,v*573.));
+    float wood=1.+.115*ribbon+.09*rings+.095*pores+.16*burl+.087*fibers+.018*sin(1300.*v+5.*x);
+    wood+=.047*tooth(q*vec2(470.,730.));
+    float spot=soft((x-.369)/.307)*soft((z-.177)/.245);
+    float reflection=soft((x-.352)/.096)*soft((z-.193)/.17);
+    float window=soft((x+.10)/.435)*soft((z-.132)/.119);
+    float glaze=(.55+.34*ribbon+.21*pores)*soft((z-.16)/.26);
+    c=vec3(.196,.099,.084)*(.63+.37*soft(x/.65));
+    c+=vec3(.437,.251,.099)*spot;
+    c*=wood;
+    c+=glaze*(vec3(.202,.169,.108)*reflection+vec3(.096,.237,.422)*window);
+    c+=vec3(.088,.05,.021)*soft((x-.377)/.17)*soft((z-.094)/.009);
+    c+=vec3(.31,.19,.077)*smoothstep(.29,.55,pores+.24*rings)*reflection;
+    vec2 k=q-vec2(.414,.191);
+    float rim=length(k);
+    vec2 penumbra=(k-vec2(.018,.019))/vec2(.101,.106);
+    float shade=1.-.51*(1.-smoothstep(.68,1.36,length(penumbra)));
+    shade*=1.-.62*(1.-smoothstep(.075,.099,rim));
+    shade*=1.-.44*soft((rim-.084)/.006);
+    vec2 a=q-vec2(-.423,.195);
+    a=mat2(.994,-.109,.109,.994)*a;
+    shade*=1.-.76*(1.-smoothstep(-.005,.032,max(abs(a.x)-.126,abs(a.y)-.078)));
+    vec2 h=mat2(.9864,.16425,-.16425,.9864)*(q-vec2(.154,.255));
+    float paper=max(abs(h.x)-.080,abs(h.y)-.041);
+    shade*=1.-.44*(1.-smoothstep(-.002,.003+.006*smoothstep(.027,.079,h.x),paper));
+    shade*=.68+.32*smoothstep(.05,.108,z);
+    c*=shade;
+    c+=vec3(.037,.027,.044);
+    c+=vec3(.12,.07,.034)*soft((z-.352)/.00085)*(.25+spot);
+  `,0,-.4375,.206).rotation.x=-Math.PI/2;
+
+  // A gently curled, punched ticket. The original stamp artwork is drawn
+  // once, then mipmapped so its fine print is quiet in the wide shots.
+  function ticket(){
+    const paper=document.createElement('canvas');paper.width=1024;paper.height=512;
+    const pen=paper.getContext('2d');
+    const ink='#4b332a',red='#a13f23',cream='#efd9ab';
+    pen.fillStyle=cream;pen.fillRect(0,0,1024,512);
+    let seed=329;
+    const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+    for(let i=0;i<31000;i++){
+      pen.fillStyle=i%2?'#5f301319':'#fff5ce3d';
+      pen.fillRect(rand()*1024,rand()*512,1+rand()*4,1+rand()*2);
+    }
+    function txt(s,x,y,size,fill=ink,font='serif'){
+      pen.fillStyle=fill;pen.font='bold '+size+'px '+font;pen.fillText(s,x,y);
+    }
+    function line(x,y,x2,y2,w=3,fill=ink){
+      pen.strokeStyle=fill;pen.lineWidth=w;pen.beginPath();pen.moveTo(x,y);pen.lineTo(x2,y2);pen.stroke();
+    }
+    pen.strokeStyle=ink;pen.lineWidth=5;pen.strokeRect(21,21,982,470);
+    pen.lineWidth=2;pen.strokeRect(29,29,966,454);
+    pen.fillStyle='#355253';pen.fillRect(31,31,962,79);
+    txt('夜 潮 鉄 道',59,87,48,cream);
+    txt('N I G H T    T I D E     E X P R E S S',372,83,24,cream);
+    txt('汐 見',88,255,104);txt('月 浦',477,255,104);
+    txt('SHIOMI',138,301,30);txt('TSUKIURA',509,301,30);
+    line(327,213,422,213,8);line(422,213,396,192,7);line(422,213,396,234,7);
+    line(61,337,737,337);txt('23:18',77,435,75);txt('03 号車',294,426,47);txt('08 A',592,429,58);
+    pen.setLineDash([10,9]);line(785,31,785,483,4);pen.setLineDash([]);
+    txt('乗車券',817,88,43,cream);
+    txt('08A',823,259,75);txt('N°  0716',812,449,39,red);
+    pen.save();pen.translate(679,344);pen.rotate(-.24);
+    pen.globalAlpha=.72;
+    for(const r of [92,81]){pen.beginPath();pen.arc(0,0,r,0,tau);pen.lineWidth=r===92?6:2;pen.strokeStyle=red;pen.stroke();}
+    line(-78,25,78,25,3,red);line(-78,-25,78,-25,3,red);
+    txt('07. 16',-54,14,39,red);txt('検 札',-34,62,28,red);txt('夜 潮',-34,-37,28,red);
+    pen.restore();
+    const shade=pen.createLinearGradient(0,0,986,134);
+    shade.addColorStop(0,'#3445639f');shade.addColorStop(.5,'#41251b5c');
+    shade.addColorStop(.82,'#4425163a');shade.addColorStop(.95,'#562a1220');shade.addColorStop(1,'#653b2539');
+    pen.fillStyle=shade;pen.fillRect(0,0,1024,512);
+    pen.globalCompositeOperation='destination-out';
+    for(const y of [0,512]){pen.beginPath();pen.arc(785,y,22,0,tau);pen.fill();}
+    pen.beginPath();pen.arc(1024,332,35,0,tau);pen.fill();
+    for(let j=0;j<30;j++){pen.beginPath();pen.arc(0,17*j,5,0,tau);pen.fill();}
+    const texture=new T.CanvasTexture(paper);
+    texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;
+    const geo=new T.PlaneGeometry(.16,.082,40,12);
+    const attr=geo.attributes.position;
+    for(let i=0;i<attr.count;i++){
+      const u=attr.getX(i)/.16+.5,v=attr.getY(i)/.082+.5;
+      const rise=.007*pow(Math.max(0,(u-.73)/.27),2.4)*(.41+.59*v)+.002*(1-u)*v*v;
+      attr.setZ(i,rise+.0004*sin(u*7)*sin(v*3));
+    }
+    const stub=new T.Mesh(geo,new T.MeshBasicMaterial({map:texture,alphaTest:.48,side:T.DoubleSide,fog:false}));
+    stub.rotation.order='YXZ';stub.rotation.set(-Math.PI/2,ticketYaw,0);
+    stub.position.set(ticketX,-.4367,ticketZ);g.add(stub);
   }
-  surface(new T.PlaneGeometry(2.14,.309,132,126),0,-.4375,.206,wood,-Math.PI/2);
+  ticket();
 
   // Fixed leather straps. Each of the four cords has a pivot under its stud.
   const curtains=[], pendants=[];
@@ -141,6 +311,9 @@ export function createCabin(scene) {
       return [49+76*f,31+36*f,29+13*f];
     });
     for(const y of [-.202,-.232])box(.93*s,y,.21,.395,.0021,.004,brass);
+    for(const y of [-.207,-.227])for(let j=0;j<29;j++){
+      box((.742+j*.0085)*s,y,.2095,.0038,.00072,.0006,0xb78252);
+    }
     const px=.759*s;
     disk(px,-.217,.212,.0162,0x5b3e32);
     disk(px,-.217,.213,.0134,0xc88848);
@@ -155,6 +328,7 @@ export function createCabin(scene) {
       surface(new T.TubeGeometry(line,12,.0018,6),0,0,0,brass);
       tube(ex,-.312-k*.019,.221,.004,.023,brass,.009);
       tube(ex,-.303-k*.019,.221,.005,.005,0xe1b874);
+      for(let j=0;j<4;j++)tube(ex,-.309-j*.003-k*.019,.221,.0068+j*.00074,.0009,0xc78a52);
       pendants.push({start,end:vertices.length,px,length:.089+k*.019,angle:0,omega:0});
     }
   }
@@ -228,6 +402,16 @@ export function createCabin(scene) {
     place.identity();
   }
   books();
+  const linen=painted(new T.PlaneGeometry(.251,.156),`
+    vec2 q=p.xy;
+    float l=soft((q.x-.059)/.171);
+    float yarn=tooth(q*vec2(871.,137.))+tooth(q*vec2(122.,950.));
+    c=mix(vec3(.044,.098,.142),vec3(.078,.281,.324),l);
+    c+=vec3(.021,.058,.066)*yarn;
+    c+=vec3(.082,.052,.013)*soft((q.x-.119)/.036);
+    c*=.65+.35*smoothstep(.0,.006,min(.1255-abs(q.x),.078-abs(q.y)));
+  `,-.393,-.3679,.193,.176);
+  linen.rotation.order='YXZ';linen.rotation.x=-Math.PI/2;
   function tea(){
     place.makeRotationY(-.36).setPosition(cx,0,cz);
     // Wheel-thrown cup. Radius and elevation in cross-section.
@@ -235,34 +419,71 @@ export function createCabin(scene) {
       surface(new T.LatheGeometry(points.map(([r,y])=>new T.Vector2(r,y)),88),0,0,0,paint);
     }
     function honey(x,y,z){
-      const f=.36+.56*bell((x+.027)/.027)+.26*bell((x-.045)/.014);
+      const f=.24+.58*bell((x+.027)/.027)+.37*bell((x-.045)/.014)+.28*bell((x+.023)/.004)+.11*sin(x*134+z*71);
       return [110+144*f,69+124*f,35+88*f];
     }
-    turn([[0,-.437],[.084,-.437],[.09,-.434],[.092,-.429],[.09,-.426],[.079,-.427],
-      [.067,-.429],[0,-.429]],(x,y,z)=>{
-        let f=bell((y+.426)/.005)*(.68+.28*sin(26*x+11*z))*(1-.63*bell(x/.045));
-        return [34+81*f,21+41*f,25+21*f];
-      });
-    turn([[.0918,-.429],[.0899,-.4258],[.088,-.426]],honey);
-    tube(0,-.4255,0,.047,.008,0x12212b);
-    const glaze=(x,y,z)=>{
-      const r=Math.atan2(x,z);
-      const light=bell((r+.91)/.604);
-      const reflection=.67*bell((r+.989)/.175)+.33*bell((r+.689)/.072);
-      const edge=bell((r-1.37)/.32);
-      const f=bell((y+.319)/.096);
-      const g=bell((y+.339)/.041);
-      const spec=bell((r-.16)/.42)*bell((y+.307)/.016)+.63*bell((r-1.26)/.09)*g;
-      return [8+34*f+19*f*light+52*g*reflection+86*edge*f+122*spec,
-        18+47*f+44*f*light+80*g*reflection+46*edge*f+78*spec,
-        26+50*f+65*f*light+103*g*reflection+15*edge*f+31*spec];
-    };
-    turn([[.044,-.424],[.047,-.42],[.049,-.416],[.051,-.404],[.055,-.385],[.058,-.368],
-      [.06,-.345],[.061,-.332],[.0617,-.32],[.062,-.313],[.062,-.307]],glaze);
+    const dish=[[0,-.437],[.084,-.437],[.09,-.434],[.092,-.429],[.09,-.426],[.079,-.427],
+      [.067,-.429],[0,-.429]];
+    painted(new T.LatheGeometry(dish.map(([r,y])=>new T.Vector2(r,y)),124),`
+      float radius=length(p.xz), a=atan(p.x,p.z);
+      float glint=soft((a+1.65)/.46)*soft((radius-.076)/.009);
+      float light=.37+.25*sin(a+.34)+.17*sin(a*2.+.8);
+      float shadows=smoothstep(.045,.071,radius);
+      c=mix(vec3(.114,.067,.071),vec3(.38,.198,.14),shadows*(.66+light*.6));
+      c+=vec3(.28,.127,.042)*glint+.033*tooth(p.xz*841.);
+      c+=vec3(.18,.057,.013)*soft((radius-.085)/.0025);
+      c+=vec3(.068,.101,.157)*soft((a+1.5)/.63)*shadows;
+      c*=1.-.29*soft((radius-.052)/.010);
+      c*=.56+.44*smoothstep(-.435,-.427,p.y);
+    `,cx,0,cz,-.36);
+    turn([[.09244,-.429],[.09045,-.4257],[.088,-.4256]],honey);
+    turn([[.075,-.4275],[.074,-.42755]],honey);
+    turn([[.070,-.42794],[.0696,-.42792]],honey);
+    turn([[.048,-.429],[.0485,-.424],[.046,-.421]],(x,y,z)=>[15+7*sin(34*x),23+7*sin(34*x),29+9*sin(34*x)]);
+    turn([[.0486,-.4245],[.0486,-.4237]],honey);
+    // Fired indigo stoneware. Broad gradients establish the cobalt body,
+    // then smaller runs of mineral colour break up its glossy edge.
+    const stone=`
+      vec3 N=normalize(n),V=normalize(eye-p);
+      float a=atan(p.x,p.z),h=(p.y+.423)/.116;
+      vec2 uv=vec2(a*.49,h);
+      float pool=grain(uv*vec2(16.,4.));
+      float speck=tooth(uv*vec2(120.,92.));
+      float toothy=tooth(uv*vec2(245.,155.));
+      float mottle=grain(uv*vec2(37.,27.))-.5;
+      float throwing=sin(155.*h+sin(4.*a)*.6+pool);
+      float streak=grain(vec2(a*39.,h*1.75));
+      float drip=smoothstep(.87,.973,h+.075*pool+.049*streak);
+      float rim=pow(1.-max(0.,dot(N,V)),3.);
+      float softlight=.38+.62*smoothstep(-.10,.93,h);
+      float sky=soft((a+.99+.012*throwing)/.43);
+      float stripe=soft((a+.925+.016*throwing+.034*mottle)/.064);
+      float lip=soft((a-.90)/.24);
+      float glare=soft((a-.91+.026*mottle)/.046)*soft((h-.70)/.34);
+      float poolLight=soft((a-.10)/.38)*soft((h-.93)/.165);
+      c=mix(vec3(.033,.062,.099),vec3(.082,.244,.304),softlight);
+      c+=vec3(.033,.073,.055)*(pool-.48)+vec3(.006,.013,.016)*throwing;
+      c+=vec3(.061,.124,.133)*(mottle*.25+speck*.32+toothy*.33);
+      c+=vec3(.071,.141,.13)*drip*(.38+streak);
+      c+=vec3(.139,.303,.43)*sky*softlight*(.83+.42*mottle);
+      c+=vec3(.282,.341,.401)*stripe*soft((h-.64)/.32)*(.58+speck*.33);
+      c+=vec3(.24,.126,.057)*lip*softlight;
+      c+=vec3(.42,.28,.094)*glare+vec3(.28,.142,.051)*poolLight;
+      c+=vec3(.067,.095,.11)*rim;
+      c+=vec3(.104,.096,.051)*smoothstep(.39,.51,speck+.18*toothy);
+      c*=.56+.44*smoothstep(-.02,.22,h);
+      c+=vec3(.123,.047,.016)*soft((h-.067)/.046);
+      c*=1.-.53*soft((a-1.48)/.45)*soft((h-.8)/.31);
+    `;
+    const profile=[[.044,-.424],[.047,-.42],[.049,-.416],[.051,-.404],[.055,-.385],[.058,-.368],
+      [.06,-.345],[.061,-.332],[.0617,-.32],[.062,-.313],[.062,-.307]];
+    const body=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),144);
+    painted(body,stone,cx,0,cz,-.36);
     turn([[.062,-.307],[.0616,-.305],[.0605,-.304],[.058,-.304],[.056,-.305],[.055,-.307]],
       (x,y,z)=>{
         let f=bell((x+.026)/.038)+.46*bell((x-.046)/.014);
-        return [162+85*f,133+84*f,92+71*f];
+        const shine=bell((y+.3043)/.00052)*(.46+.54*bell((x+.021)/.028));
+        return [143+85*f+82*shine,98+86*f+84*shine,59+71*f+86*shine];
       });
     turn([[.055,-.307],[.054,-.313],[.054,-.323]],(x,y,z)=>{
       const f=bell((y+.306)/.009);
@@ -271,23 +492,51 @@ export function createCabin(scene) {
     turn([[.0621,-.312],[.06194,-.316]],honey);
     turn([[.06198,-.318],[.06194,-.3195]],honey);
     turn([[.0503,-.411],[.0509,-.408]],honey);
-    // The meniscus and a reflected streak of sky.
-    turn([[0,-.313],[.018,-.313],[.035,-.313],[.05,-.313],[.053,-.3126],[.055,-.3118]],
-      (x,y,z)=>{
-        const reflected=bell((x+.019)/.019)*bell((z+.033)/.009);
-        const edge=bell((z+.053)/.021);
-        return [31+32*reflected+38*edge,18+58*reflected+24*edge,21+75*reflected+18*edge];
+    // Reflected window on amber tea. The contour at the wall curves up
+    // into a meniscus. Lateral vibration distorts both reflected sources.
+    const liquid=new T.LatheGeometry([[0,-.313],[.037,-.313],[.049,-.313],[.052,-.3128],
+      [.053,-.3125],[.054,-.312],[.055,-.3116]].map(([r,y])=>new T.Vector2(r,y)),104);
+    painted(liquid,`
+      vec2 q=p.xz/.054;
+      float r=length(q),a=atan(q.y,q.x);
+      float ripple=sin(19.*r-t*4.1+.45*sin(3.*a))*smoothstep(.0,.32,r)
+        +.69*sin(14.*q.x+7.*q.y-2.45*t)+.26*sin(q.y*54.-t*3.9);
+      float wave=q.y+.032*ripple;
+      float window=soft((wave+.532)/.22)*soft((q.x+.17)/.75);
+      float amber=soft((wave+.401)/.43)*soft((q.x-.45)/.46);
+      float line=soft((wave+.47-.062*q.x)/.031)*soft((q.x+.18)/.31);
+      float edge=soft((r-.92)/.045);
+      c=vec3(.108,.047,.053)+vec3(.077,.034,.013)*(1.-r);
+      c+=vec3(.37,.156,.021)*amber+vec3(.18,.207,.248)*window;
+      c+=vec3(.58,.52,.417)*line;
+      c+=vec3(.62,.34,.099)*edge*(.48+.34*sin(a*3.1+ripple*.22));
+      c+=vec3(.069,.044,.017)*ripple*window;
+      c+=vec3(.83,.59,.28)*soft((wave+.341)/.056)*soft((q.x-.614)/.142);
+      c*=1.-.61*smoothstep(.95,1.,r);
+    `,cx,0,cz,-.36);
+    for(let k=0;k<16;k++){
+      const a=-1.83+.07*k+.07*sin(k*8),r=.047+.0024*cos(k*2.4);
+      const x=r*sin(a),z=r*cos(a),s=.00046+.00083*pow(.5+.5*cos(k*5.21),2);
+      surface(new T.SphereGeometry(s,10,6),x,-.313,z,(u,y,v)=>{
+        const glint=bell((u/s+.4)/.33)*bell((v/s-.31)/.44);
+        return [69+175*glint,34+155*glint,20+97*glint];
       });
-    for(let j=0;j<3;j++)box(-.016+j*.006,-.31272,-.034+j*.004,.019-.004*j,.0004,.0018,0xb5b3a1,0,.065);
+    }
     const handle=new T.CatmullRomCurve3([
       new T.Vector3(.056,-.327,0),new T.Vector3(.085,-.329,0),new T.Vector3(.098,-.349,0),
       new T.Vector3(.089,-.376,0),new T.Vector3(.052,-.394,0)
     ]);
-    surface(new T.TubeGeometry(handle,40,.0086,16),0,0,0,(x,y,z,n,i)=>{
-      const f=Math.max(0,n.getY(i)*.61+n.getZ(i)*.24+n.getX(i)*.24+.21);
-      const shine=bell((f-1)/.101);
-      return [16+102*f+79*shine,33+77*f+53*shine,44+56*f+15*shine];
-    });
+    painted(new T.TubeGeometry(handle,46,.0086,24),`
+      vec3 N=normalize(n);
+      float albedo=.5+.5*dot(N,normalize(vec3(.43,1.,.44)));
+      float gleam=soft((dot(N,normalize(vec3(.21,1.,.4)))-.99)/.075);
+      float cold=soft((dot(N,normalize(vec3(-.18,.63,-.8)))-.94)/.14);
+      float speck=tooth(vec2((p.x+p.z*.4)*1340.,p.y*840.));
+      c=mix(vec3(.016,.034,.067),vec3(.126,.295,.336),albedo);
+      c+=vec3(.33,.147,.047)*pow(albedo,4.)+vec3(.47,.34,.17)*gleam+vec3(.17,.34,.51)*cold;
+      c+=.044*speck;
+      c*=.57+.43*smoothstep(.052,.077,p.x);
+    `,cx,0,cz,-.36);
     // The same crescent and star as on the train's nose. Only the gold
     // sliver is modelled, leaving the underlying glaze visible.
     const moon=new T.Shape();
@@ -311,30 +560,56 @@ export function createCabin(scene) {
   const cabin=new T.Mesh(staticGeo,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,fog:false}));
   g.add(cabin);
 
-  // Thin tendrils drift upward and dissolve, without any sprites spawning.
-  const t={value:0};
-  const steam=new T.Mesh(new T.PlaneGeometry(.17,.213),new T.ShaderMaterial({
-    transparent:true,depthWrite:false,uniforms:{t},
-    vertexShader:`varying vec2 p;
-      void main(){
-        p=uv;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-      }`,
-    fragmentShader:`varying vec2 p;uniform float t;
-      float swirl(float x,float y,float k){
-        float curve=.09*sin(10.*y-1.12*t+k)+.048*sin(15.*y-.91*t+k*2.3);
-        float w=.015+.13*y;
-        float d=(x+curve*(.5+.82*y))/w;
-        return exp(-d*d)*(.67+.26*sin(17.*y-t*1.42+k));
+  // Three rising sheets with different depths and velocities. They twist in
+  // the airflow, broaden and evaporate instead of repeating a sprite cycle.
+  const mist=new T.BufferGeometry(), mistP=[],mistUV=[],mistI=[];
+  for(let j=0;j<3;j++){
+    const a=mistP.length/3;
+    for(let i=0;i<=54;i++){
+      for(const s of [-1,1]){
+        mistP.push(s,i/54,j-1);
+        mistUV.push(s,i/54);
       }
+      const v=a+2*i;
+      if(i<54)mistI.push(v,v+1,v+2,v+1,v+3,v+2);
+    }
+  }
+  mist.setAttribute('position',new T.Float32BufferAttribute(mistP,3));
+  mist.setAttribute('uv',new T.Float32BufferAttribute(mistUV,2));
+  mist.setIndex(mistI);
+  const steam=new T.Mesh(mist,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms:{t},side:T.DoubleSide,forceSinglePass:true,
+    vertexShader:`
+      varying vec3 p; uniform float t;
       void main(){
-        float y=p.y,x=p.x-.5;
-        float a=swirl(x-.084,y,1.2)+swirl(x+.062,y,4.6)*.85+swirl(x,y,2.87)*.58;
-        a*=smoothstep(.0,.11,y)*(1.-smoothstep(.15,.95,y));
-        gl_FragColor=vec4(mix(vec3(.96,.71,.49),vec3(.7,.79,.92),smoothstep(.1,.83,y)),.197*a);
+        float y=position.y,k=position.z;
+        p=position;
+        float curve=7.5*y-1.35*t+1.55*k;
+        float curl=16.*y-2.91*t+3.1*k;
+        float width=.012+.052*y;
+        vec3 q=vec3(.016*k+(.002+.023*y)*sin(curve)+.007*y*cos(curl)+position.x*width,
+          .237*y,
+          .014*k+.013*y*sin(curl*.72)+position.x*width*.23*cos(curve));
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(q,1.);
+      }`,
+    fragmentShader:`
+      varying vec3 p;uniform float t;
+      ${pigment}
+      void main(){
+        float y=p.y,k=p.z;
+        float flow=5.1*y-.85*t;
+        float eddy=grain(vec2(p.x*.92+k*7.,flow));
+        float filament=grain(vec2(p.x*3.4+eddy*3.+k,flow*2.4));
+        float x=p.x+.48*(eddy-.5)+.28*(filament-.5);
+        float density=.69*soft(x/.42)+.48*soft((x-.24)/.157);
+        density*=.37+.92*eddy+.26*filament;
+        float fade=smoothstep(.0,.092,y)*(1.-smoothstep(.11,.96,y))*(1.-smoothstep(.71,.98,abs(p.x)));
+        vec3 c=mix(vec3(.99,.77,.59),vec3(.66,.81,1.),smoothstep(.13,.79,y));
+        gl_FragColor=vec4(pow(c,vec3(2.2)),.163*fade*density);
+        #include <colorspace_fragment>
       }`
   }));
-  steam.position.set(cx,-.206,cz);steam.rotation.y=-.36;g.add(steam);
+  steam.position.set(cx,-.312,cz);steam.rotation.y=-.36;g.add(steam);
   const points=staticGeo.attributes.position;
   points.setUsage(T.DynamicDrawUsage);
   let clock=NaN;
@@ -522,19 +797,30 @@ function drape(group,side) {
       uniform float facing;
       varying vec2 tex;
       varying vec3 N;
+      ${pigment}
       void main(){
         vec3 n=normalize(N);
         float u=tex.x,v=tex.y;
         float cool=max(0.,dot(n,normalize(vec3(.83,.29,.50))));
         float warm=max(0.,dot(n,normalize(vec3(-.36,.17,.87))));
         float shade=1.-.36*exp(-pow(abs(v-.147)*19.,2.));
-        vec3 c=vec3(.038,.054,.105)+vec3(.092,.24,.29)*cool*cool*(1.-.76*u);
-        c+=vec3(.145,.092,.071)*warm*warm*warm*exp(-pow(abs(v-.69)*1.78,2.));
+        float roll=soft((n.x-.45)/.23)*soft((v-.64)/.62);
+        vec3 c=vec3(.059,.071,.139)+vec3(.103,.243,.338)*cool*cool*(1.-.76*u);
+        c+=vec3(.12,.074,.068)*warm*warm*warm*exp(-pow(abs(v-.69)*1.78,2.));
+        c+=vec3(.033,.042,.071)*roll;
+        float warp=tooth(tex*vec2(420.,62.)),weft=tooth(tex*vec2(127.,582.));
+        c*=1.+.19*warp+.123*weft+.083*tooth(tex*vec2(76.,35.));
         float spill=smoothstep(.15,.95,v)*exp(-3.*u)*max(0.,facing);
         c+=vec3(.35,.165,.06)*spill*(.23+warm*warm*warm);
-        float piping=1.-smoothstep(.006,.009,u)+1.-smoothstep(.0009,.003,abs(u-.023));
+        float hem=band(u-.004,.0037)+band(u-.031,.00145)+band(v-.019,.0015);
+        float piping=clamp(hem+.71*band(u-.024,.0011),0.,1.);
         float shine=.32+.55*warm+.14*cool+.54*spill;
-        c=mix(c,vec3(.66,.455,.291)*shine,piping);
+        c=mix(c,vec3(.71,.495,.284)*shine,piping);
+        vec2 d=vec2((u-.0155)/.006,(fract(v*24.)-.5)*4.1);
+        float stitch=1.-smoothstep(.48,1.,abs(d.x)+abs(d.y));
+        c+=vec3(.23,.154,.078)*shine*stitch;
+        c+=vec3(.041,.048,.058)*band(u-.045,.0023);
+        c*=.76+.24*smoothstep(.0,.15,v);
         gl_FragColor=vec4(pow(c*shade,vec3(2.2)),1.);
         #include <colorspace_fragment>
       }`
