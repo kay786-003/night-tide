@@ -1709,6 +1709,21 @@ export function buildStation(group,scene,camera,renderer,mobile=false){
     const mesh=new T.Mesh(round?new T.CircleGeometry(w/2,80):new T.PlaneGeometry(w,h),m);
     mesh.position.set(x,y,z);mesh.rotation.y=s*PI/2;group.add(mesh);
   }
+  // Open sign case. The illustrated fronts are the ONLY surfaces in the
+  // central opening. No depth bias, no hidden slab behind either decal.
+  function frame(x,y,z,depth,W,H,w,h,color){
+    const rim=(X,width,height)=>[
+      V(X,y-height/2,z-width/2),V(X,y+height/2,z-width/2),
+      V(X,y+height/2,z+width/2),V(X,y-height/2,z+width/2)];
+    const lo=rim(x-depth/2,W,H),hi=rim(x+depth/2,W,H);
+    const innerLo=rim(x-depth/2,w,h),innerHi=rim(x+depth/2,w,h);
+    for(let j=0;j<4;j++){
+      const k=(j+1)%4;
+      quad(hi[j],hi[k],innerHi[k],innerHi[j],color,.86,.86);
+      quad(lo[k],lo[j],innerLo[j],innerLo[k],color,.82,.82);
+      quad(lo[j],lo[k],hi[k],hi[j],color,.92,.92);
+    }
+  }
   const enamel=print(1536,768,(p,text)=>{
     const bg=p.createLinearGradient(0,0,0,768);
     bg.addColorStop(0,'#dfd5b3');bg.addColorStop(.21,'#fff5d4');bg.addColorStop(.8,'#d7d6bd');bg.addColorStop(1,'#9dabac');
@@ -1752,21 +1767,23 @@ export function buildStation(group,scene,camera,renderer,mobile=false){
       box(x,7.752,z,.108,2.57,.106,pine);
       box(x,6.608,z,.228,.294,.243,concrete);
       box(x,9.035,z,.169,.073,.153,steel);
-      panel(x+side*.089,7.92,5.43,2.226,1.113,side,enamel);
+      panel(x+side*.088,7.92,5.43,2.226,1.113,side,enamel);
       box(x+side*.156,8.575,5.43,.153,.04,1.87,0xffe8ac,1,1.42);
       glow(x+.223*side,8.557,5.43,.54,1.41,.12);
     }
-    box(x,7.917,5.43,.176,1.21,2.36,teal);
+    frame(x,7.92,5.43,.176,2.36,1.21,2.226,1.113,teal);
     box(x,8.675,5.43,.531,.149,2.549,pine);
     box(x,8.765,5.43,.568,.035,2.572,edge);
   }
   for(const x of [-28,4]){
     for(const s of [-1,1]){
       post(x,9.419,4.41+.82*s,.022,.823,steel);
-      panel(x+.072*s,9.18,4.41,2.06,.522,s,direction);
-      panel(x+.119*s,9.156,5.998,.749,.749,s,dial,true);
+      panel(x+.070*s,9.18,4.41,2.06,.522,s,direction);
+      panel(x+.112*s,9.156,5.998,.749,.749,s,dial,true);
+      const ring=new T.Mesh(new T.RingGeometry(.3745,.395,80),new T.MeshBasicMaterial({color:0x36545b}));
+      ring.position.set(x+.112*s,9.156,5.998);ring.rotation.y=s*PI/2;group.add(ring);
     }
-    box(x,9.182,4.41,.14,.601,2.139,iron);
+    frame(x,9.18,4.41,.14,2.139,.601,2.06,.522,iron);
     rod(V(x-.112,9.156,5.998),V(x+.112,9.156,5.998),.395,teal,.395,56);
     post(x,9.47,5.998,.036,.635,steel);
   }

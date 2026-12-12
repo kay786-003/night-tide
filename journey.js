@@ -3,7 +3,7 @@ import {tour,routes} from './routes.js';
 import {createRotation} from './rotation.js?v=4';
 import * as T from './vendor/three.module.js';
 import {createSea} from './sea.js?v=4';
-import {createRail,buildStation} from './train.js?v=4';
+import {createRail,buildStation} from './train.js?v=5';
 import {createCabin} from './cabin.js?v=3';
 import {useMobileBudget} from './clouds.js';
 
@@ -87,7 +87,7 @@ export function journey(canvas,options,notify,onError) {
       camera.rotateX(panY*.13);
       camera.fov=Math.max(49,Math.min(103,T.MathUtils.radToDeg(
         2*Math.atan(.425/Math.max(.28,camera.aspect))))+2.2*vertical);
-      camera.near=.1;
+      camera.near=.37;
       camera.updateProjectionMatrix();
       return;
     }

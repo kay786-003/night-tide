@@ -1,7 +1,7 @@
 import {routes} from './routes.js';
 import {rotationSettings,bindRotation} from './rotation.js?v=4';
 import {createWeather,forecastText} from './weather.js?v=3';
-import {journey,views} from './journey.js?v=4';
+import {journey,views} from './journey.js?v=5';
 import {icon} from './icons.js';
 import {createAudio} from './audio.js';
 
