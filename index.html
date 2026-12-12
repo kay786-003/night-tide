@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'">
+  <meta name="description" content="坐上夜潮列車，從五個視角看星月掠過海面。讓細雨、輪軌聲與海浪伴你入睡。">
+  <meta name="theme-color" content="#071322">
+  <meta property="og:title" content="夜潮列車 · Night Tide">
+  <meta property="og:description" content="一趟漫遊月下海面的 3D 列車之旅，自選視角與八種環境聲。">
+  <meta property="og:image" content="https://kay786-003.github.io/night-tide/poster.jpg">
+  <link rel="icon" href="./crescent.svg" type="image/svg+xml">
+  <link rel="modulepreload" href="./vendor/three.module.js">
+  <title>夜潮列車 · Night Tide</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="world" aria-label="海上夜景，可拖曳環顧"></canvas>
+<div id="lens"></div><div id="cut"></div><div id="shade"></div>
+<section id="ui">
+  <div class="shadows"></div>
+  <header>
+    <div class="mark">
+      <svg viewBox="0 0 66 48" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+        <path d="M27 6a16 16 0 1 0 20 20A14 14 0 0 1 27 6Z"/>
+        <path d="M40 5q0 9-7 9 7 0 7 9 1-9 8-9-7 0-8-9Z" fill="currentColor" stroke-width=".6"/>
+        <path d="M2 22h14M6 27h11M10 32h10M50 22h14M49 27h11M46 32h10M18 40c11 4 21-6 30-2M24 44c6 1 12-4 18-2"/>
+      </svg>
+      <div><strong>夜潮列車</strong><span>NIGHT TIDE</span></div>
+    </div>
+    <nav class="window" aria-label="工具">
+      <button id="share" data-i="share" title="複製目前視角的連結"></button>
+      <button data-panel="keys" data-i="keys" title="操作指南  ?"></button>
+      <button id="full" data-i="full" title="全螢幕  F" hidden></button>
+    </nav>
+  </header>
+  <footer>
+    <div class="location">
+      <div class="eyebrow"><b id="viewnum">01</b><i></i>05</div>
+      <div class="place">
+        <button id="place" aria-live="polite" data-panel="picture" title="切換視角"></button>
+        <button id="prev" data-i="prev" title="上一個視角  ←"></button>
+        <button id="next" data-i="next" title="下一個視角  →"></button>
+      </div>
+    </div>
+    <div class="ride">
+      <button id="play" title="開啟或暫停聲音　空白鍵">開啟聲音</button>
+      <button id="summary" data-panel="mix" title="選擇音景">夜行 · 細雨與海浪</button>
+    </div>
+    <nav class="control" aria-label="旅程設定">
+      <button data-panel="mix" data-i="mix" title="聲音混合  S">音效</button>
+      <button data-panel="picture" data-i="scene" title="旅程畫面  V">畫面</button>
+      <button id="hide" data-i="hide" title="隱藏介面  H">沉浸</button>
+    </nav>
+  </footer>
+  <aside id="panel" aria-labelledby="heading" hidden>
+    <div class="head"><h2 id="heading"></h2><button id="dismiss" data-i="close" title="收起  Esc"></button></div>
+    <div id="bodyPanel">
+      <section id="mix" hidden>
+        <div id="masterRow" class="slider"></div>
+        <div class="choices" id="presets"></div>
+        <div class="switchrow">聲音跟隨視角<button id="follow" class="switch" aria-label="聲音跟隨視角" aria-describedby="perspective"></button></div>
+        <p class="note" id="perspective"></p>
+        <div class="sub"><span>各聲道音量</span><button id="clear">全部歸零</button></div>
+        <div id="channels"></div>
+        <p class="note" id="soundNote"></p>
+      </section>
+      <section id="picture" hidden>
+        <h3>視角 <button id="auto" class="switch">自動運鏡</button></h3>
+        <div id="viewChoices" class="choices"></div>
+        <div class="sub">行車速度</div>
+        <div id="speedChoices" class="choices"></div>
+        <p class="note">車速會影響迎風聲、雨點和輪軌節奏。</p>
+        <hr>
+        <div id="visualSliders"></div>
+        <div class="switchrow">雨絲與雨聲同步<button id="linkRain" class="switch" aria-label="雨絲與雨聲同步" title="開啟後，雨絲會先跟隨細雨聲道的設定"></button></div>
+        <div class="switchrow">天氣變化<button id="weather" class="switch" aria-label="天氣變化" title="風雨會在數分鐘內自然增減"></button></div>
+        <p class="note" id="forecast"></p>
+        <div id="deepChoices" class="choices"></div>
+        <hr>
+        <div class="switchrow">省電模式<button id="eco" class="switch"></button></div>
+        <p class="note" id="quality"></p>
+      </section>
+      <section id="keys" hidden>
+        <div id="shortcuts"></div>
+        <p class="note">拖曳畫面即可環顧。按「沉浸」或靜候片刻，讓操作介面隱去。移動滑鼠或輕觸畫面即可叫回。</p>
+        <p class="note">按「開啟聲音」收聽。聲音與畫面設定只儲存在這個瀏覽器。右上方的連結按鈕可分享目前視角。</p>
+      </section>
+    </div>
+  </aside>
+  <output id="error" role="status" hidden></output>
+</section>
+<noscript>請開啟 JavaScript，乘坐夜潮列車。</noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>
