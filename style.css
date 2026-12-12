@@ -186,3 +186,19 @@ input[type=range]::-moz-range-thumb{border:none;background:#eed4ab;width:.75rem;
 }
 #perspective{margin:0 0 .78rem;color:#bbccde}
 #follow{min-width:3.25rem;min-height:2.38rem;justify-content:flex-end}
+#rotationSettings{padding:.6rem 0 .86rem;margin:.7rem 0 1rem;border-block:1px solid var(--faint)}
+#rotationSettings .switchrow{gap:.55rem;min-height:2.9rem}
+#shuffleChoices,.holdRange{width:12rem;max-width:64%;margin:0}
+#shuffleChoices button{padding:.43rem .16rem}
+.holdRange{display:flex;gap:.48rem;align-items:center;justify-content:space-between;font-size:.86rem;color:var(--muted)}
+.holdRange input[type=number]{flex:1;min-width:0;width:4.2rem;height:2.14rem;padding:0 .12rem;
+  background:#050e1a75;border:1px solid var(--faint);border-radius:.5rem;
+  color:var(--paper);text-align:center;font-size:1rem;font-variant-numeric:tabular-nums;
+  -webkit-user-select:text;user-select:text;appearance:textfield;-moz-appearance:textfield}
+.holdRange input::-webkit-inner-spin-button,.holdRange input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.rotationNote{margin-top:.45rem;min-height:1.36rem;font-size:.8rem}
+#untilNext{color:var(--gold);font-variant-numeric:tabular-nums}
+@media(pointer:coarse){
+  #rotationSettings .switchrow{min-height:3.6rem}
+  .holdRange input[type=number]{height:2.95rem;font-size:max(16px,1rem)}
+}

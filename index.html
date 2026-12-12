@@ -12,7 +12,7 @@
   <link rel="icon" href="./crescent.svg" type="image/svg+xml">
   <link rel="modulepreload" href="./vendor/three.module.js">
   <title>夜潮列車 · Night Tide</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <canvas id="world" aria-label="海上夜景，可拖曳環顧"></canvas>
@@ -68,6 +68,22 @@
       <section id="picture" hidden>
         <h3>視角 <button id="auto" class="switch">自動運鏡</button></h3>
         <div id="viewChoices" class="choices"></div>
+        <div id="rotationSettings">
+          <div class="switchrow">
+            <span>切換順序</span>
+            <div id="shuffleChoices" class="choices" role="group" aria-label="切換順序"></div>
+          </div>
+          <div class="switchrow">
+            <span>停留秒數</span>
+            <div class="holdRange">
+              <input type="number" aria-label="最短停留秒數" id="holdMin" inputmode="numeric" min="5" max="600" step="1">
+              <span>至</span>
+              <input type="number" aria-label="最長停留秒數" id="holdMax" inputmode="numeric" min="5" max="600" step="1">
+              <span>秒</span>
+            </div>
+          </div>
+          <div class="sub rotationNote"><span id="orderNote"></span><span id="untilNext"></span></div>
+        </div>
         <div class="sub">行車速度</div>
         <div id="speedChoices" class="choices"></div>
         <p class="note">車速會影響迎風聲、雨點和輪軌節奏。</p>
@@ -91,6 +107,6 @@
   <output id="error" role="status" hidden></output>
 </section>
 <noscript>請開啟 JavaScript，乘坐夜潮列車。</noscript>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=2"></script>
 </body>
 </html>

@@ -1,5 +1,6 @@
+import {rotationSettings,bindRotation} from './rotation.js';
 import {createWeather} from './weather.js';
-import {journey,views} from './journey.js';
+import {journey,views} from './journey.js?v=2';
 import {icon} from './icons.js';
 import {createAudio} from './audio.js';
 
@@ -28,6 +29,7 @@ for(let [k,v] of Object.entries(cfg)){
 // Retain any pre-existing split between rain audio and visual rain.
 if(saved && saved.linkRain===undefined && cfg.rain!==cfg.layers[0])cfg.linkRain=false;
 if(cfg.linkRain)cfg.rain=cfg.layers[0];
+Object.assign(cfg,rotationSettings(saved));
 cfg.brightness=Math.max(5,cfg.brightness);
 cfg.master=Math.min(cfg.master,50);
 cfg.speed=[.3,.62,1,1.5].includes(saved?.speed)?saved.speed:initial.speed;
@@ -208,6 +210,7 @@ function showView(i){
   $('place').textContent=views[i];paintChoices();
 }
 choices('viewChoices',views.map((label,i)=>[label,i]),()=>view,selectView);
+const paintRotation=bindRotation(cfg,choices,save);
 choices('speedChoices',[['輕緩',.3],['慢行',.62],['原速',1],['快行',1.5]],()=>cfg.speed,v=>{cfg.speed=v;syncSpeed();});
 function syncSpeed(){
   audio.setSpeed(cfg.speed);
@@ -232,12 +235,17 @@ for(const k of ['auto','eco']){
   const b=$(k);
   b.setAttribute('aria-pressed',cfg[k]);
   b.setAttribute('aria-label',k==='auto'?'自動運鏡':'省電模式');
-  b.onclick=()=>{cfg[k]=!cfg[k];b.setAttribute('aria-pressed',cfg[k]);save();refresh();};
+  b.onclick=()=>{
+    cfg[k]=!cfg[k];
+    b.setAttribute('aria-pressed',cfg[k]);
+    if(k==='auto')paintRotation();
+    save();refresh();
+  };
 }
 function refresh(){
   $('shade').style.opacity=String(1-cfg.brightness*.01);
   $('quality').textContent=failed?'這個瀏覽器目前只顯示靜態風景。':(cfg.eco?'省電模式最高 15 fps。':'畫面會依裝置效能調整，最高 4K、30 fps。')+
-    (cfg.auto?'約每 86 秒轉換視角。':'已固定目前視角。');
+    (cfg.auto?'':'已固定目前視角。');
 }
 function hide(){
   if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
@@ -283,6 +291,10 @@ window.addEventListener('keydown',e=>{
   if(e.repeat){if(e.key===' ')e.preventDefault();return;}
   interact();
   const k=e.key.toLowerCase();
+  if(e.target.matches('input[type=number]')&&k!=='escape'){
+    if(k==='enter')e.target.blur();
+    return;
+  }
   if(e.target.matches('input[type=range]')&&k.startsWith('arrow'))return;
   if(k==='escape'){if(opened)toggle();else return;}
   else if(k===' '){

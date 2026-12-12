@@ -1,3 +1,4 @@
+import {createRotation} from './rotation.js';
 import * as T from './vendor/three.module.js';
 import {createSea} from './sea.js';
 import {createRail} from './train.js';
@@ -37,6 +38,9 @@ export function journey(canvas,options,notify,onError) {
   let w=0,h=0,previousRatio=0,quality=1,slow=0,previousEco=options.eco;
   let frame=0,lost=false,failed=false,recoveryTimer;
   const curtain=document.getElementById('cut');
+  const rotation=createRotation(options,views.length);
+  const countdown=document.getElementById('untilNext');
+  let automatic=false,displayed=-1;
   const look=new T.Vector3(),up=new T.Vector3(0,1,0);
   function resize(){
     const width=Math.max(1,innerWidth),height=Math.max(1,innerHeight);
@@ -146,8 +150,10 @@ export function journey(canvas,options,notify,onError) {
     camera.near=index===1 ? .20 : index===0||index===4 ? 10 : 2;
     camera.updateProjectionMatrix();
   }
-  function switchTo(i,instant=false) {
+  function switchTo(i,instant=false,fromTour=false) {
     i=(i+views.length)%views.length;
+    automatic=fromTour;
+    if(!automatic)rotation.restart(i);
     age=0;
     if(instant||i===index) {
       index=i;changing=0;changeTo=-1;curtain.style.opacity=0;
@@ -170,6 +176,7 @@ export function journey(canvas,options,notify,onError) {
   }
   function tick(now){
     if(now<next-1)return;
+    const elapsed=Math.min(1,Math.max(0,(now-last)*.001));
     const dt=Math.min(.5,Math.max(0,(now-last)*.001));
     last=now;
     const period=1000/(options.eco?15:30);
@@ -191,7 +198,18 @@ export function journey(canvas,options,notify,onError) {
     if(!drag){desiredX*=Math.exp(-dt*.43);desiredY*=Math.exp(-dt*.43);}
     panX+=(desiredX-panX)*(1-Math.exp(-dt*7));
     panY+=(desiredY-panY)*(1-Math.exp(-dt*7));
-    if(options.auto && age>86 && !changing && !drag) switchTo(index+1);
+    // Count visible, real seconds between fades, independent of train speed.
+    // If automation is disabled before the cut, ease back to this same shot.
+    if(automatic&&changeTo!==-1&&!options.auto){
+      changeTo=-1;
+      changing=3.1-changing;
+    }
+    const upcoming=rotation.advance(elapsed,changeTo===-1?index:changeTo,!!drag,!!changing);
+    if(upcoming!==null)switchTo(upcoming,false,true);
+    if(countdown&&options.auto&&displayed!==rotation.seconds){
+      displayed=rotation.seconds;
+      countdown.textContent=displayed+' 秒後切換';
+    }
     if(changing){
       changing+=dt;
       if(changing>=1.55 && changeTo!==-1){
