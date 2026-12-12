@@ -1,13 +1,13 @@
 import {createLandscapes} from './landscapes.js';
 import {tour,routes} from './routes.js';
-import {createRotation} from './rotation.js';
+import {createRotation} from './rotation.js?v=4';
 import * as T from './vendor/three.module.js';
-import {createSea} from './sea.js?v=3';
-import {createRail} from './train.js?v=3';
+import {createSea} from './sea.js?v=4';
+import {createRail,buildStation} from './train.js?v=4';
 import {createCabin} from './cabin.js?v=3';
 import {useMobileBudget} from './clouds.js';
 
-export const views=['月下長橋','臨海車窗','追風夜行','潮間仰望','遠島星河'];
+export const views=['月下長橋','臨海車窗','追風夜行','潮間仰望','遠島星河','雨浜月台'];
 // Programmed tracking shots all share the same rail coordinate system.
 export function journey(canvas,options,notify,onError) {
   const mobile=useMobileBudget();
@@ -31,7 +31,8 @@ export function journey(canvas,options,notify,onError) {
   const sea=createSea(scene,camera,renderer,options,mobile);
   const train=createRail(railGroup), land=createLandscapes(scene,mobile);
   let cabin=mobile ? null : createCabin(scene);
-  const rain=makeRain(scene,renderer);
+  let station=null,updateStation=null;
+  const rain=makeRain(scene,renderer,options);
   camera.layers.enable(1);
   let stopped=false, last=performance.now(), next=0, dist=0, time=0, age=0;
   let index=options.view, changeTo=-1, changing=0, intensity=options.rain/100, speed=options.speed;
@@ -72,6 +73,24 @@ export function journey(canvas,options,notify,onError) {
   }
   function shot(t){
     const s=Math.sin(t*.043), a=Math.sin(t*.021), c=Math.cos(t*.036);
+    // A slow dolly beside a stationary train. A narrower screen needs a
+    // longer sightline, so the sign and cab both fit above their reflections.
+    if(index===5){
+      const vertical=1-T.MathUtils.smoothstep(camera.aspect,.58,1.4);
+      const x=28.23+.85*s+vertical*(1.62-.52*s);
+      const y=7.073+.21*a+.1*c+vertical*.41;
+      const z=4.67-.11*c+vertical*(-.59+.315*c);
+      camera.position.set(x,y,z);
+      look.set(20.08+.13*s,7.04+.186*a+.12*c+.47*vertical,3.18-.09*c+vertical*(.03+.26*c));
+      camera.lookAt(look);
+      camera.rotateY(panX*.235);
+      camera.rotateX(panY*.13);
+      camera.fov=Math.max(49,Math.min(103,T.MathUtils.radToDeg(
+        2*Math.atan(.425/Math.max(.28,camera.aspect))))+2.2*vertical);
+      camera.near=.1;
+      camera.updateProjectionMatrix();
+      return;
+    }
     let pos,aim,fov;
     switch(index){
       case 1:
@@ -182,12 +201,23 @@ export function journey(canvas,options,notify,onError) {
       cabin.userData.separateFocus=true;
     }
     if(options.film)route=options.route??0;
-    land.update(route,time,dist,speed,wind,index,intensity,camera,dt);
+    // Lock the whole world to one stopping mark. Boat wakes, cloud motion,
+    // snow and rain have their own clocks and continue during the stop.
+    const parked=index===5, distance=parked?-7.6:dist, velocity=parked?0:speed;
+    if(parked&&!station){
+      station=new T.Group();
+      station.position.x=-distance;
+      scene.add(station);
+      updateStation=buildStation(station,scene,camera,renderer,mobile);
+    }
+    if(station)station.visible=parked;
+    land.update(route,time,distance,velocity,wind,index,intensity,camera,dt);
     const wet=(route===1||route===4)?0:route===5?intensity*.28:intensity;
-    train.update(time,dist,wet,speed,route);
+    train.update(time,distance,wet,velocity,route);
     renderer.info.reset();
-    rain.update(dt,speed,wet,wind,index===1);
-    sea.draw(time,dist,wet,options.deep?1:0,dt,index===1,route);
+    if(parked)updateStation(time,wind,wet,route,options.eco);
+    rain.update(dt,velocity,wet,wind,index===1);
+    sea.draw(time,distance,wet,options.deep?1:0,dt,index===1,route);
   }
   function tick(now){
     if(now<next-1)return;
@@ -209,7 +239,7 @@ export function journey(canvas,options,notify,onError) {
     if(!options.rain && intensity<.003)intensity=0;
     speed+=(options.speed-speed)*(1-Math.exp(-dt*.87));
     time+=dt*(.36+.64*speed);
-    dist+=dt*speed*4.2;
+    if(index!==5)dist+=dt*speed*4.2;
     if(!drag){desiredX*=Math.exp(-dt*.43);desiredY*=Math.exp(-dt*.43);}
     panX+=(desiredX-panX)*(1-Math.exp(-dt*7));
     panY+=(desiredY-panY)*(1-Math.exp(-dt*7));
@@ -302,7 +332,7 @@ export function journey(canvas,options,notify,onError) {
 // Rain outside the carriage moves in screen-height units. Vertical fall is
 // independent of the throttle. Integrate the wind instead of multiplying the
 // clock by a new speed, which would teleport every streak at a speed change.
-function makeRain(scene,renderer){
+function makeRain(scene,renderer,options){
   let seed=82973;
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   function batch(count){
@@ -340,8 +370,8 @@ function makeRain(scene,renderer){
         gl_Position=vec4(2.*xy/scale,max(depth,-.99),1.);
         p=position.xy;
         float fade=smoothstep(-.25,1.,amount-.5*drop.w+.31);
-        power=(.081+.12*drop.w)*drop.z*(.35+.65*fade)*sqrt(amount)
-              *smoothstep(0.,.07,amount)*(1.-.16*inside);
+        power=(.065+.095*drop.w)*drop.z*(.35+.65*fade)*sqrt(amount)
+              *smoothstep(0.,.07,amount)*(1.-.54*inside);
       }`,
     fragmentShader:`
       varying vec2 p;
@@ -360,11 +390,11 @@ function makeRain(scene,renderer){
   function wetPane(){
     // Millimetres in the window plane. A shared height field lets nearby
     // beads form a continuous meniscus, including the tail left after a slip.
-    const sheet=new T.WebGLRenderTarget(2048,1024,{
+    const sheet=new T.WebGLRenderTarget(...(renderer.domElement.width>=2400?[4096,2048]:[2048,1024]),{
       format:T.RedFormat,depthBuffer:false,stencilBuffer:false
     });
     const stamps=new T.Scene(),ortho=new T.OrthographicCamera(-1,1,1,-1,0,2);
-    const count=4096,g=batch(count);
+    const count=15500,g=batch(count);
     const centers=g.attributes.drop;
     centers.setUsage(T.DynamicDrawUsage);
     const shapes=new T.InstancedBufferAttribute(new Float32Array(count*2),2);
@@ -388,16 +418,16 @@ function makeRain(scene,renderer){
         varying vec2 p;
         varying float height;
         void main(){
-          vec2 q=vec2(p.x*(1.+.28*max(p.y,0.)),p.y);
+          vec2 q=vec2(p.x*(1.+.37*max(p.y,0.)+.052*sin(5.*p.y))+.046*p.y*p.y,p.y*(1.+.042*sin(5.*p.x)));
           float h=max(0.,1.-dot(q,q));
-          gl_FragColor=vec4(h*(.67+.33*h)*height,0.,0.,1.);
+          gl_FragColor=vec4(h*(1.23-.23*h)*height,0.,0.,1.);
         }`
     }));
     brush.frustumCulled=false;
     stamps.add(brush);
-    const backdrop={value:null};
+    const backdrop={value:null},clearPane={value:null},aperture={value:1};
     const pane=new T.Mesh(new T.PlaneGeometry(1.84,.92),new T.ShaderMaterial({
-      uniforms:{sheet:{value:sheet.texture},backdrop,screen:uniforms.screen,amount:uniforms.amount},
+      uniforms:{sheet:{value:sheet.texture},backdrop,clearPane,aperture,screen:uniforms.screen,amount:uniforms.amount},
       transparent:true,depthTest:true,depthWrite:false,
       vertexShader:`
         varying vec2 st;
@@ -407,34 +437,53 @@ function makeRain(scene,renderer){
         }`,
       fragmentShader:`
         varying vec2 st;
-        uniform sampler2D sheet,backdrop;
+        uniform sampler2D sheet,backdrop,clearPane; uniform float aperture;
         uniform vec2 screen;
         uniform float amount;
         void main(){
+          
           float h=texture2D(sheet,st).r;
+          float clarity=smoothstep(.45,6.8,aperture);
           if(h<.004)discard;
           vec2 dx=vec2(1./2048.,0.),dy=vec2(0.,1./1024.);
           vec2 grad=vec2(texture2D(sheet,st-dx).r-texture2D(sheet,st+dx).r,
                          texture2D(sheet,st-dy).r-texture2D(sheet,st+dy).r);
-          vec3 n=normalize(vec3(grad,.23));
           vec2 uv=gl_FragCoord.xy/screen;
-          // Refract the actual passing shore and the moving moon. The dark
-          // upper lip and the pale underside read even against clear sky.
-          vec2 bend=n.xy*vec2(screen.y/screen.x,1.)*(.023+.079*h);
-          vec3 through=texture2D(backdrop,uv-bend).rgb;
-          vec3 sky=texture2D(backdrop,uv+bend*vec2(.42,-1.35)+vec2(0.,.06)).rgb;
-          float warm=exp(-dot((st-vec2(.726,.87))*vec2(4.8,1.8),(st-vec2(.726,.87))*vec2(4.8,1.8)));
-          vec3 source=mix(vec3(.58,.81,1.),vec3(1.,.69,.36),warm);
-          vec3 hlight=normalize(vec3((.715-st.x)*1.76,.92-st.y,.41));
-          float rim=1.-n.z;
-          float glint=pow(max(0.,dot(n,vec3(-.28,.71,.645))),19.);
-          float pool=pow(max(0.,dot(n,vec3(.18,-.76,.624))),6.);
-          vec3 c=through*(.72-.48*rim-.20*n.y);
-          c+=source*(.117*rim+.85*glint+.49*pool+.054*abs(n.x)+.012);
-          c+=sky*(.39+.28*rim)*(.5-.5*n.y);
-          c+=vec3(1.,.73,.39)*pow(max(0.,dot(n,hlight)),31.)*(.28+.86*warm);
-          float a=smoothstep(.005,.10,h)*(.37+.63*sqrt(amount))*smoothstep(0.,.07,amount);
-          gl_FragColor=vec4(c,a);
+          // Normal from the joined film height, in the local basis of the pane.
+          vec3 n=normalize(vec3(grad,.17));
+          vec2 aspect=vec2(screen.y/screen.x,1.);
+          vec3 lightPath=refract(vec3(0.,0.,-1.),n,.7502);
+          vec2 offset=lightPath.xy*aspect/(.86-lightPath.z)*(.28+.116*h);
+          vec2 bent=clamp(uv+offset,.003,.997);
+          vec3 behind=texture2D(backdrop,uv).rgb;
+          vec3 soft=texture2D(backdrop,bent).rgb;
+          // Adjacent rays approximate the finite aperture of the camera.
+          vec3 sharp=.5*texture2D(clearPane,bent).rgb;
+          sharp+=.25*(texture2D(clearPane,clamp(bent-offset*.039,.003,.997)).rgb+
+                      texture2D(clearPane,clamp(bent+offset*.039,.003,.997)).rgb);
+          float steep=1.-n.z;
+          float edge=smoothstep(.13,.56,steep);
+          
+          vec3 transmission=mix(soft,sharp,.34+.18*clarity);
+          vec3 col=mix(behind,transmission,.44+.36*edge);
+          // Only the steep rim catches a reflection from the sky or cabin.
+          vec3 env=texture2D(backdrop,clamp(uv+n.xy*aspect*vec2(.09,-.19)+vec2(0.,.04),.002,.998)).rgb;
+          float fresnel=.0204+.978*pow(steep,5.);
+          col=mix(col,env,fresnel);
+          float hot=clamp(dot(env,vec3(.44,.91,.21)),.0,1.);
+          float crown=pow(max(0.,dot(n,normalize(vec3(-.31,.68,.69)))),87.);
+          float crescent=pow(max(0.,dot(n,normalize(vec3(.171,-.864,.48)))),28.);
+          float fillet=smoothstep(.49,.78,steep)*(1.-smoothstep(.79,.96,steep));
+          vec3 lamp=normalize(vec3((.712-st.x)*1.33,.962-st.y,.41));
+          float filament=pow(max(0.,dot(n,lamp)),97.);
+          float glint=1.03*crown+.54*crescent+.119*fillet;
+          vec3 source=mix(vec3(.81,.90,1.),env, .36);
+          col*=1.-.31*edge*smoothstep(-.08,.82,n.y);
+          col+=source*glint*(.59+.93*hot);
+          col+=vec3(1.,.78,.57)*filament*(.14+.48*hot);
+          col+=sharp*sharp*(.07+.22*fillet);
+          float alpha=smoothstep(.005,.102,h)*(.43+.57*sqrt(amount))*smoothstep(0.,.07,amount);
+          gl_FragColor=vec4(col,alpha*(.43+.57*clarity));
         }`
     }));
     pane.position.set(4.1,8.35,-1.49);
@@ -442,20 +491,20 @@ function makeRain(scene,renderer){
     pane.layers.set(1);
     pane.onBeforeRender=()=>{
       const {x:w,y:h}=uniforms.screen.value;
-      const image=backdrop.value?.image;
+      aperture.value=options.focusBlur??(3.7+2.6*uniforms.amount.value);const image=backdrop.value?.image;
       if(!image||w!==image.width||h!==image.height){
         backdrop.value?.dispose();
         const copy=new T.FramebufferTexture(w,h);
         copy.minFilter=copy.magFilter=T.LinearFilter;
         backdrop.value=copy;
       }
-      renderer.copyFramebufferToTexture(backdrop.value);
+      renderer.copyFramebufferToTexture(backdrop.value);clearPane.value=options.clearPane??backdrop.value;
     };
     scene.add(pane);
     let beads=[],tails=[],births=0,clock=0;
     const grid=new Int16Array(128*68);
     function addDrop(initial){
-      const r=random()<.048?3.52+random()*1.67:.75+2.43*random()**2;
+      const r=random()<.031?3.58+random()*2.22:.61+2.39*random()**2;
       const life=5+random()*8;
       beads.push({
         x:(random()-.5)*1810,y:(random()-.5)*870,r,life,
@@ -467,8 +516,8 @@ function makeRain(scene,renderer){
     // pin again on the glass, then leave a thinning, gently meandering track.
     function flow(dt,amount,wind){
       clock+=dt;
-      births+=dt*(18+126*amount);
-      while(births>=1){births--;if(beads.length<1450)addDrop(false);}
+      births+=dt*(52+250*amount);
+      while(births>=1){births--;if(beads.length<3000)addDrop(false);}
       grid.fill(-1);
       for(let i=0;i<beads.length;i++){
         const b=beads[i];
@@ -481,10 +530,10 @@ function makeRain(scene,renderer){
         const step=b.vel*dt;
         if(step>.015){
           const lean=.12*wind+.117*Math.sin(.062*b.y+b.noise)+.055*Math.sin(.17*b.y);
-          if(tails.length<2450)tails.push({
+          if(tails.length<8300)tails.push({
             x:b.x-step*lean*.5,y:b.y-step*.5,lean,
             w:b.r*(.32+.08*Math.sin(.22*b.y)),h:step*.74+1.14,
-            born:clock,life:1.16+1.69*random()
+            born:clock,life:1.44+1.94*random()
           });
           b.x-=step*lean;
           b.y-=step;
@@ -521,17 +570,24 @@ function makeRain(scene,renderer){
       centers.setXYZW(i,x,y,w,h);
       shapes.setXY(i,tilt,height);
     }
+
+    const spray=Array.from({length:3800},()=>[(random()-.5)*1826,(random()-.5)*910,.29+.59*random(),random()*26]);
     let fresh=true;
     function update(dt,amount,wind){
       pane.visible=true;
       if(fresh){
-        for(let i=0;i<200+920*amount;i++)addDrop(true);
+        for(let i=0;i<390+1850*amount;i++)addDrop(true);
         for(let i=0;i<36;i++)flow(1/30,amount,wind);
         fresh=false;
       }
       const steps=Math.max(1,Math.ceil(dt*30));
       for(let i=0;i<steps;i++)flow(dt/steps,amount,wind);
       g.instanceCount=0;
+
+      for(const [x,y,r,phase] of spray){
+        const weight=.54+.46*Math.sin(clock*.48+phase);
+        stamp(x,y,r,r*1.1,.02,.126*weight*amount);
+      }
       for(const b of beads){
         const fade=Math.min(1,b.age*6,(b.life-b.age)*1.62);
         const r=b.r*(.61+.39*fade);
@@ -539,7 +595,7 @@ function makeRain(scene,renderer){
       }
       for(const t of tails){
         const f=1-(clock-t.born)/t.life;
-        stamp(t.x,t.y,t.w*(.51+.49*f),t.h,t.lean,.185*f);
+        stamp(t.x,t.y,t.w*(.51+.49*f),t.h,t.lean,.116*f*f);
       }
       centers.needsUpdate=true;shapes.needsUpdate=true;
       const previous=renderer.getRenderTarget();

@@ -138,7 +138,9 @@ export function createOptics(renderer,options,mobile=false){
   }
   dof.uniforms.eye={value:null};dof.uniforms.unproject={value:null};dof.uniforms.wet={value:0};
   function focus(radius,eye,wet){
+    options.clearPane=null;
     if(radius<.1||options.eco||mobile)return;
+    options.clearPane=full;
     renderer.copyFramebufferToTexture(full);
     reduce.uniforms.extract.value=0;
     draw(reduce,full,down[0],.58);

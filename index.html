@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'">
-  <meta name="description" content="坐上夜潮列車，從七處風景、五個視角看海港、櫻花、雪山和極光。讓細雨、輪軌聲與海浪伴你入睡。">
+  <meta name="description" content="坐上夜潮列車，從七處風景、六個視角看海港、櫻花、雪山和極光。讓細雨、輪軌聲與海浪伴你入睡。">
   <meta name="theme-color" content="#071322">
   <meta property="og:title" content="夜潮列車 · Night Tide">
   <meta property="og:description" content="從燈塔海峽到極光冰湖，選擇沿途七處風景和八種環境聲。">
@@ -12,7 +12,7 @@
   <link rel="icon" href="./crescent.svg" type="image/svg+xml">
   <link rel="modulepreload" href="./vendor/three.module.js">
   <title>夜潮列車 · Night Tide</title>
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <canvas id="world" aria-label="列車沿途風景，可拖曳環顧"></canvas>
@@ -36,7 +36,7 @@
   </header>
   <footer>
     <div class="location">
-      <div class="eyebrow"><b id="viewnum">01</b><i></i>05<span id="sceneLabel"></span></div>
+      <div class="eyebrow"><b id="viewnum">01</b><i></i>06<span id="sceneLabel"></span></div>
       <div class="place">
         <button id="place" aria-live="polite" data-panel="picture" title="切換視角"></button>
         <button id="prev" data-i="prev" title="上一個視角  ←"></button>
@@ -112,6 +112,6 @@
   <output id="error" role="status" hidden></output>
 </section>
 <noscript>請開啟 JavaScript，乘坐夜潮列車。</noscript>
-<script type="module" src="app.js?v=3"></script>
+<script type="module" src="app.js?v=4"></script>
 </body>
 </html>

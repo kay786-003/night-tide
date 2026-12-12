@@ -75,7 +75,7 @@ hr{border:0;border-top:1px solid var(--faint);margin:1.06rem 0}
 .choices button:hover{background:#fff1}
 .choices .picked{background:#efc88f1c;border-color:#dfbe876e;color:var(--gold)}
 #viewChoices{display:grid;grid-template-columns:repeat(3,1fr)}
-#viewChoices button:last-child{grid-column:span 2}
+#viewChoices button{min-width:0}
 .slider{gap:.88rem;min-height:2.45rem}
 .slider label{display:flex;align-items:center;gap:.67rem;width:6rem;flex:none;font-size:.9rem;white-space:nowrap}
 .slider svg{width:1.15rem;height:1.15rem;color:#a9bdca}

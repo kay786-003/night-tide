@@ -1,7 +1,7 @@
 import {routes} from './routes.js';
-import {rotationSettings,bindRotation} from './rotation.js';
+import {rotationSettings,bindRotation} from './rotation.js?v=4';
 import {createWeather,forecastText} from './weather.js?v=3';
-import {journey,views} from './journey.js?v=3';
+import {journey,views} from './journey.js?v=4';
 import {icon} from './icons.js';
 import {createAudio} from './audio.js';
 
@@ -195,10 +195,11 @@ const perspectives=[
   '車窗隔去部分風浪，保留低沉的輪軌聲。',
   '鏡頭靠近車頭，迎面風聲和輪軌聲更清晰。',
   '靠近海面，浪聲較突出，列車在上方駛過。',
-  '拉遠鏡頭，海風更開闊，輪軌聲退至遠方。'
+  '拉遠鏡頭，海風更開闊，輪軌聲退至遠方。',
+  '站在月台邊緣，風聲和車身的雨聲更清楚。'
 ];
 function syncPerspective(){
-  const angle=cfg.follow?view:-1;
+  const angle=cfg.follow?(view===5?2:view):-1;
   audio.setPerspective(angle);
   $('follow').setAttribute('aria-pressed',String(cfg.follow));
   $('perspective').textContent=cfg.follow?perspectives[view]:'切換風景或視角時維持相同聲場。';
@@ -363,7 +364,7 @@ window.addEventListener('keydown',e=>{
   else if(k==='?')toggle('keys');
   else if(k==='arrowup'||k==='arrowdown')setPlace(placeId+(k==='arrowup'?-1:1));
   else if(k==='arrowleft'||k==='arrowright')selectView(view+(k==='arrowleft'?-1:1));
-  else if(/^[1-5]$/.test(k))selectView(+k-1);
+  else if(/^[1-6]$/.test(k))selectView(+k-1);
   else return;
   e.preventDefault();
 });

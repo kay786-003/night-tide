@@ -1,4 +1,4 @@
-import {createOptics} from './optics.js';
+import {createOptics} from './optics.js?v=4';
 import {createClouds} from './clouds.js';
 import * as T from './vendor/three.module.js';
 

@@ -58,7 +58,7 @@ export function bindRotation(cfg,choices,save){
     low.value=cfg.holdMin;
     high.value=cfg.holdMax;
     byId('rotationSettings').hidden=!cfg.auto;
-    byId('orderNote').textContent=cfg.shuffle?'每輪五個視角不重複':'按視角編號循環';
+    byId('orderNote').textContent=cfg.shuffle?'每輪六個視角不重複':'按視角編號循環';
   }
   choices('shuffleChoices',[['隨機',true],['依序',false]],()=>cfg.shuffle,v=>{
     cfg.shuffle=v;
